@@ -8,12 +8,11 @@
 "orientation": "portrait",
 "background_color": "#120404",
 "theme_color": "#120404",
-"icons": \[
+"icons":
 {
 "src": "./icon-512.png",
 "sizes": "512x512",
 "type": "image/png",
 "purpose": "any maskable"
 }
-\]
 }
