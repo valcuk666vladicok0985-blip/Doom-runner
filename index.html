@@ -1,0 +1,3442 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#120404" />
+  <title>DOOM RUNNER 3D</title>
+  <!-- Шрифт в стиле ретро-аркад -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #120404;
+      font-family: 'Press Start 2P', monospace;
+      color: #f5d0a9;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+    }
+
+    /* Эффект старого CRT-монитора (легкие сканлайны) */
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(
+        rgba(18, 16, 16, 0) 50%,
+        rgba(0, 0, 0, 0.22) 50%
+      );
+      background-size: 100% 4px;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* Красная вспышка при получении урона */
+    #damage-flash {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle, rgba(255,0,0,0.05) 30%, rgba(220,0,0,0.65) 100%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 5;
+      transition: opacity 0.12s ease-out;
+    }
+
+    /* Верхний компактный HUD */
+    #hud-top {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .hud-panel {
+      background: linear-gradient(180deg, #3a2a26 0%, #1d1210 100%);
+      border: 2px solid #7c4d3e;
+      box-shadow: inset 0 0 8px #000, 0 4px 10px rgba(0,0,0,0.7);
+      padding: 8px 10px;
+      border-radius: 6px;
+      text-shadow: 2px 2px 0 #000;
+    }
+
+    .hud-label {
+      font-size: 8px;
+      color: #d97757;
+      margin-bottom: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    .hud-value {
+      font-size: 13px;
+      color: #fff3d6;
+    }
+
+    .hud-value.hp {
+      color: #ff4d4d;
+    }
+
+    .hud-value.ammo {
+      color: #ffd166;
+    }
+
+    .hud-value.coins {
+      color: #ffe066;
+    }
+
+    /* Индикатор режима РАЙ в HUD */
+    #heaven-badge {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(90deg, rgba(14, 165, 233, 0.88) 0%, rgba(250, 204, 21, 0.9) 100%);
+      border: 2px solid #fef9c3;
+      color: #0c4a6e;
+      font-size: 9px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      box-shadow: 0 0 18px rgba(253, 224, 71, 0.75);
+      z-index: 11;
+      pointer-events: none;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.6);
+      letter-spacing: 0.5px;
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    #sound-btn, #pause-btn {
+      pointer-events: auto;
+      background: linear-gradient(180deg, #4b312c 0%, #221310 100%);
+      border: 2px solid #8c5242;
+      color: #ffd166;
+      font-family: inherit;
+      font-size: 9px;
+      padding: 8px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #120806;
+    }
+
+    #sound-btn:active, #pause-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #120806;
+    }
+
+    /* Прицел по центру */
+    #crosshair {
+      position: fixed;
+      top: 46%;
+      left: 50%;
+      width: 22px;
+      height: 22px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 6;
+      opacity: 0.75;
+    }
+    #crosshair::before, #crosshair::after {
+      content: '';
+      position: absolute;
+      background: #ff5733;
+      box-shadow: 0 0 6px #ff2200;
+    }
+    #crosshair::before {
+      top: 10px; left: 0; width: 22px; height: 2px;
+    }
+    #crosshair::after {
+      left: 10px; top: 0; height: 22px; width: 2px;
+    }
+
+    /* Оружие от первого лица (SVG дробовик) */
+    #weapon-container {
+      position: fixed;
+      bottom: -8px;
+      left: 50%;
+      width: min(56vw, 270px);
+      height: min(44vw, 210px);
+      transform: translateX(-50%);
+      z-index: 7;
+      pointer-events: none;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      transition: transform 0.05s linear;
+    }
+
+    #muzzle-flash {
+      position: absolute;
+      top: -28px;
+      left: 50%;
+      transform: translateX(-50%) scale(0);
+      width: 110px;
+      height: 110px;
+      background: radial-gradient(circle, #fff 0%, #ffe600 30%, #ff4500 65%, transparent 75%);
+      border-radius: 50%;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #muzzle-flash.active {
+      opacity: 1;
+      transform: translateX(-50%) scale(1.25);
+      transition: opacity 0.06s ease-out, transform 0.06s ease-out;
+    }
+
+    /* Сенсорные кнопки управления */
+    #controls {
+      position: fixed;
+      bottom: 14px;
+      left: 0;
+      width: 100%;
+      padding: 0 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    .ctrl-group {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .ctrl-btn {
+      width: 60px;
+      height: 60px;
+      border-radius: 12px;
+      background: rgba(45, 22, 18, 0.62);
+      border: 2px solid rgba(217, 119, 87, 0.7);
+      color: #fff3d6;
+      font-family: inherit;
+      font-size: 18px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(2px);
+      touch-action: manipulation;
+    }
+
+    .ctrl-btn:active, .ctrl-btn.pressed {
+      background: rgba(180, 50, 30, 0.85);
+      transform: scale(0.94);
+    }
+
+    .ctrl-btn.fire-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: rgba(170, 28, 18, 0.78);
+      border: 3px solid #ffd166;
+      font-size: 10px;
+      color: #fff;
+      text-shadow: 1px 1px 0 #000;
+    }
+
+    /* Экраны старта и Game Over */
+    .overlay-screen {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(45, 10, 8, 0.82) 0%, rgba(12, 2, 2, 0.94) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 20px;
+      z-index: 20;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .game-title {
+      font-size: clamp(22px, 6vw, 42px);
+      color: #ff4d29;
+      text-shadow: 0 4px 0 #4a0800, 0 0 22px rgba(255, 60, 0, 0.75);
+      margin-bottom: 12px;
+      line-height: 1.3;
+    }
+
+    .game-subtitle {
+      font-size: 10px;
+      color: #ffd166;
+      margin-bottom: 24px;
+      line-height: 1.8;
+      max-width: 420px;
+    }
+
+    .play-btn {
+      font-family: inherit;
+      font-size: 16px;
+      padding: 16px 34px;
+      background: linear-gradient(180deg, #ff5522 0%, #991100 100%);
+      color: #fff;
+      border: 3px solid #ffd166;
+      border-radius: 8px;
+      box-shadow: 0 6px 0 #3d0600, 0 0 25px rgba(255, 70, 0, 0.6);
+      cursor: pointer;
+      text-shadow: 2px 2px 0 #000;
+    }
+
+    .play-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #3d0600;
+    }
+
+    .stats-box {
+      background: rgba(25, 10, 8, 0.85);
+      border: 2px solid #8c5242;
+      padding: 14px 22px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: 11px;
+      line-height: 2;
+      color: #f5d0a9;
+    }
+
+    .menu-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: min(86vw, 290px);
+    }
+
+    .play-btn.secondary {
+      font-size: 13px;
+      padding: 12px 24px;
+      background: linear-gradient(180deg, #4f3129 0%, #24130f 100%);
+      border-color: #d97757;
+      box-shadow: 0 5px 0 #120705;
+    }
+
+    .play-btn.shop-btn {
+      font-size: 13px;
+      padding: 12px 24px;
+      background: linear-gradient(180deg, #d97706 0%, #78350f 100%);
+      border-color: #fde047;
+      box-shadow: 0 5px 0 #2e1202;
+    }
+
+    .play-btn.rank-btn {
+      font-size: 13px;
+      padding: 12px 24px;
+      background: linear-gradient(180deg, #b91c1c 0%, #450a0a 100%);
+      border-color: #f87171;
+      box-shadow: 0 5px 0 #1f0404;
+    }
+
+    .play-btn.ach-btn {
+      font-size: 12px;
+      padding: 12px 18px;
+      background: linear-gradient(180deg, #6d28d9 0%, #2e1065 100%);
+      border-color: #c4b5fd;
+      box-shadow: 0 5px 0 #1a073b;
+    }
+
+    .btn-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 2px 5px;
+      font-size: 8px;
+      background: #111827;
+      border: 1px solid #fde047;
+      color: #fde047;
+      border-radius: 4px;
+      vertical-align: middle;
+    }
+
+    /* Блок пользовательской фоновой музыки */
+    .music-panel {
+      width: min(86vw, 290px);
+      background: rgba(25, 10, 8, 0.88);
+      border: 2px solid #7c4d3e;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .music-btn-label {
+      display: block;
+      width: 100%;
+      font-family: inherit;
+      font-size: 10px;
+      padding: 10px 12px;
+      background: linear-gradient(180deg, #0f766e 0%, #115e59 100%);
+      border: 2px solid #5eead4;
+      border-radius: 6px;
+      color: #fff;
+      cursor: pointer;
+      text-align: center;
+      text-shadow: 1px 1px 0 #000;
+      box-shadow: 0 4px 0 #042f2e;
+    }
+
+    .music-btn-label:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #042f2e;
+    }
+
+    .music-track-name {
+      font-size: 7.5px;
+      color: #fde047;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+    }
+
+    .music-vol-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 7.5px;
+      color: #f5d0a9;
+    }
+
+    .music-vol-slider {
+      flex: 1;
+      accent-color: #ff5522;
+      height: 6px;
+    }
+
+    /* Экран достижений */
+    #achievements-screen {
+      justify-content: flex-start;
+      padding-top: 20px;
+      overflow-y: auto;
+    }
+
+    .ach-list {
+      width: min(94vw, 560px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .ach-card {
+      background: linear-gradient(180deg, #24120f 0%, #140806 100%);
+      border: 2px solid #7c4d3e;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      text-align: left;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+    }
+
+    .ach-card.unlocked {
+      border-color: #4ade80;
+      background: linear-gradient(180deg, #132a1c 0%, #09170f 100%);
+      box-shadow: 0 0 12px rgba(74, 222, 128, 0.25);
+    }
+
+    .ach-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      background: #1a0b08;
+      border: 2px solid #5c3422;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .ach-card.unlocked .ach-icon {
+      border-color: #fde047;
+      background: #1f2937;
+    }
+
+    .ach-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .ach-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .ach-name {
+      font-size: 9.5px;
+      color: #fff3d6;
+    }
+
+    .ach-status {
+      font-size: 7px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: #3f1d16;
+      color: #fca5a5;
+      white-space: nowrap;
+    }
+
+    .ach-card.unlocked .ach-status {
+      background: #14532d;
+      color: #86efac;
+    }
+
+    .ach-desc {
+      font-size: 7.5px;
+      color: #d9a790;
+      line-height: 1.5;
+      margin-bottom: 6px;
+    }
+
+    .ach-bar-wrap {
+      width: 100%;
+      height: 8px;
+      background: #0f0504;
+      border: 1px solid #5c3422;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 4px;
+    }
+
+    .ach-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #f59e0b 0%, #ef4444 100%);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    .ach-card.unlocked .ach-bar-fill {
+      background: linear-gradient(90deg, #22c55e 0%, #fde047 100%);
+    }
+
+    .ach-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 7.5px;
+      color: #ffe066;
+    }
+
+    /* Всплывающее уведомление о достижении */
+    #ach-toast {
+      position: fixed;
+      top: -110px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92vw, 390px);
+      background: linear-gradient(180deg, #1f2937 0%, #090d16 100%);
+      border: 3px solid #fde047;
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85), 0 0 18px rgba(253, 224, 71, 0.4);
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+      transition: top 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #ach-toast.show {
+      top: 14px;
+    }
+
+    .toast-icon {
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+
+    .toast-text {
+      text-align: left;
+      line-height: 1.5;
+    }
+
+    .toast-title {
+      font-size: 8px;
+      color: #4ade80;
+    }
+
+    .toast-name {
+      font-size: 9.5px;
+      color: #fff;
+    }
+
+    .toast-reward {
+      font-size: 8px;
+      color: #ffe066;
+    }
+
+    /* Магазин скинов */
+    #shop-screen {
+      justify-content: flex-start;
+      padding-top: 22px;
+      overflow-y: auto;
+    }
+
+    .shop-header {
+      width: min(94vw, 560px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+
+    .shop-title {
+      font-size: clamp(14px, 4vw, 20px);
+      color: #ffd166;
+      text-shadow: 2px 2px 0 #4a0800;
+    }
+
+    .shop-balance {
+      background: rgba(25, 10, 8, 0.9);
+      border: 2px solid #ffd166;
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 10px;
+      color: #ffe066;
+      white-space: nowrap;
+    }
+
+    .skins-grid {
+      width: min(94vw, 560px);
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .skin-card {
+      background: linear-gradient(180deg, #2d1814 0%, #170b09 100%);
+      border: 2px solid #7c4d3e;
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+    }
+
+    .skin-card.equipped {
+      border-color: #4ade80;
+      box-shadow: 0 0 12px rgba(74, 222, 128, 0.35);
+    }
+
+    .skin-preview {
+      width: 100%;
+      height: 82px;
+      background: radial-gradient(circle, rgba(255, 120, 40, 0.14) 0%, rgba(10, 4, 4, 0.85) 100%);
+      border: 1px solid #4a2a22;
+      border-radius: 6px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      overflow: hidden;
+      padding-top: 6px;
+    }
+
+    .skin-name {
+      font-size: 9px;
+      color: #fff3d6;
+      line-height: 1.4;
+      min-height: 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .skin-subtitle {
+      font-size: 7px;
+      color: #94a3b8;
+    }
+
+    .skin-price {
+      font-size: 9px;
+      color: #ffe066;
+    }
+
+    .skin-btn {
+      width: 100%;
+      font-family: inherit;
+      font-size: 9px;
+      padding: 9px 6px;
+      border-radius: 6px;
+      border: 2px solid #ffd166;
+      background: linear-gradient(180deg, #ff5522 0%, #991100 100%);
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .skin-btn.equip {
+      background: linear-gradient(180deg, #2563eb 0%, #1e3a8a 100%);
+      border-color: #93c5fd;
+    }
+
+    .skin-btn.equipped {
+      background: linear-gradient(180deg, #16a34a 0%, #14532d 100%);
+      border-color: #86efac;
+      cursor: default;
+    }
+
+    /* Вкладки магазина и множитель */
+    .shop-tabs {
+      width: min(94vw, 560px);
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .shop-tab {
+      flex: 1;
+      font-family: inherit;
+      font-size: 9px;
+      padding: 10px 6px;
+      background: linear-gradient(180deg, #3b201b 0%, #1d0e0c 100%);
+      border: 2px solid #7c4d3e;
+      border-radius: 6px;
+      color: #d9a790;
+      cursor: pointer;
+    }
+
+    .shop-tab.active {
+      background: linear-gradient(180deg, #d97706 0%, #78350f 100%);
+      border-color: #fde047;
+      color: #fff;
+      box-shadow: 0 0 10px rgba(253, 224, 71, 0.35);
+    }
+
+    .shop-mult-banner {
+      width: min(94vw, 560px);
+      background: linear-gradient(90deg, rgba(120, 53, 15, 0.65) 0%, rgba(185, 28, 28, 0.65) 100%);
+      border: 2px solid #fde047;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      font-size: 8.5px;
+      color: #fff3d6;
+      line-height: 1.6;
+      text-align: center;
+    }
+
+    .mult-badge {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: #d97706;
+      border: 1px solid #fde047;
+      color: #fff;
+      font-size: 8px;
+      vertical-align: middle;
+    }
+
+    /* Экран онлайн-рейтинга */
+    #leaderboard-screen {
+      justify-content: flex-start;
+      padding-top: 20px;
+      overflow-y: auto;
+    }
+
+    .lb-container {
+      width: min(94vw, 560px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .lb-nick-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .lb-input {
+      flex: 1;
+      font-family: inherit;
+      font-size: 10px;
+      padding: 10px 10px;
+      background: #170a08;
+      border: 2px solid #8c5242;
+      border-radius: 6px;
+      color: #fff3d6;
+      outline: none;
+    }
+
+    .lb-input:focus {
+      border-color: #ffd166;
+    }
+
+    .lb-small-btn {
+      font-family: inherit;
+      font-size: 9px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 2px solid #ffd166;
+      background: linear-gradient(180deg, #d97706 0%, #78350f 100%);
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .lb-small-btn.refresh {
+      background: linear-gradient(180deg, #4f3129 0%, #24130f 100%);
+      border-color: #d97757;
+    }
+
+    .lb-status {
+      font-size: 9px;
+      color: #ffd166;
+      min-height: 16px;
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .lb-status.error {
+      color: #ff6b6b;
+    }
+
+    .lb-table-wrap {
+      background: linear-gradient(180deg, #24120f 0%, #140806 100%);
+      border: 2px solid #7c4d3e;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+    }
+
+    .lb-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.5px;
+      text-align: left;
+    }
+
+    .lb-table th {
+      background: #3a1d17;
+      color: #d97757;
+      padding: 9px 6px;
+      border-bottom: 2px solid #7c4d3e;
+    }
+
+    .lb-table td {
+      padding: 8px 6px;
+      border-bottom: 1px solid rgba(124, 77, 62, 0.35);
+      color: #f5d0a9;
+      vertical-align: middle;
+    }
+
+    .lb-table tr.me {
+      background: rgba(255, 209, 102, 0.16);
+    }
+
+    .lb-table tr.me td {
+      color: #fff3d6;
+    }
+
+    .lb-rank-1 { color: #ffd700 !important; text-shadow: 0 0 8px rgba(255, 215, 0, 0.6); }
+    .lb-rank-2 { color: #e2e8f0 !important; }
+    .lb-rank-3 { color: #cd7f32 !important; }
+
+    .lb-skin-cell {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 7.5px;
+    }
+
+    .lb-skin-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid #fff;
+      flex-shrink: 0;
+    }
+
+    .lb-my-summary {
+      background: rgba(45, 20, 15, 0.92);
+      border: 2px solid #ffd166;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 9px;
+      color: #ffe066;
+      line-height: 1.7;
+      text-align: center;
+    }
+
+    .over-rank-badge {
+      margin-top: 6px;
+      font-size: 9.5px;
+      color: #4ade80;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+
+    .shake {
+      animation: shake 0.3s ease-in-out;
+      border-color: #ff2a2a !important;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div class="scanlines"></div>
+  <div id="damage-flash"></div>
+  <div id="crosshair"></div>
+
+  <!-- Всплывающее уведомление о достижении -->
+  <div id="ach-toast">
+    <div class="toast-icon" id="toast-icon">🏆</div>
+    <div class="toast-text">
+      <div class="toast-title">ДОСТИЖЕНИЕ ПОЛУЧЕНО!</div>
+      <div class="toast-name" id="toast-name">Первая кровь</div>
+      <div class="toast-reward" id="toast-reward">+15 МОНЕТ</div>
+    </div>
+  </div>
+
+  <!-- Верхний HUD -->
+  <div id="hud-top">
+    <div class="hud-panel">
+      <div class="hud-label">ОЧКИ</div>
+      <div class="hud-value"><span id="score-val">0</span><span id="hud-mult-val" class="mult-badge">x1</span></div>
+    </div>
+    <div class="hud-panel">
+      <div class="hud-label">HP</div>
+      <div id="hp-val" class="hud-value hp">100</div>
+    </div>
+    <div class="hud-panel">
+      <div class="hud-label">ПАТРОНЫ</div>
+      <div id="ammo-val" class="hud-value ammo">12</div>
+    </div>
+    <div class="hud-panel">
+      <div class="hud-label">МОНЕТЫ</div>
+      <div id="coins-val" class="hud-value coins">0</div>
+    </div>
+    <div class="hud-actions">
+      <button id="sound-btn" aria-label="Переключить звук">ЗВУК</button>
+      <button id="pause-btn" aria-label="Пауза">II</button>
+    </div>
+  </div>
+
+  <!-- Индикатор измерения РАЙ -->
+  <div id="heaven-badge" class="hidden">☀ РАЙ: <span id="heaven-timer-val">22</span>с</div>
+
+  <!-- Оружие от первого лица -->
+  <div id="weapon-container">
+    <div id="muzzle-flash"></div>
+    <div id="weapon-svg-holder" style="width:100%;height:100%;"></div>
+  </div>
+
+  <!-- Сенсорные кнопки -->
+  <div id="controls">
+    <div class="ctrl-group">
+      <button id="btn-left" class="ctrl-btn" aria-label="Влево">◀</button>
+      <button id="btn-right" class="ctrl-btn" aria-label="Вправо">▶</button>
+    </div>
+    <div class="ctrl-group">
+      <button id="btn-jump" class="ctrl-btn" aria-label="Прыжок">▲</button>
+      <button id="btn-fire" class="ctrl-btn fire-btn" aria-label="Огонь">ОГОНЬ</button>
+    </div>
+  </div>
+
+  <!-- Экран старта -->
+  <div id="start-screen" class="overlay-screen">
+    <div class="game-title">DOOM RUNNER<br>3D</div>
+    <div class="game-subtitle">
+      СВАЙПЫ / КНОПКИ: ВЛЕВО, ВПРАВО, ПРЫЖОК, ПОДКАТ<br>
+      СТРЕЛЯЙ В ИМПОВ И СОБИРАЙ МОНЕТЫ АДА
+    </div>
+    <div class="stats-box">
+      РЕКОРД: <span id="best-score-start">0</span><br>
+      МОНЕТЫ: <span id="coins-start" style="color:#ffe066;">0</span><br>
+      МНОЖИТЕЛЬ: <span id="menu-mult-val" style="color:#4ade80;">x1</span>
+    </div>
+    <div class="menu-buttons">
+      <button id="play-btn" class="play-btn">ИГРАТЬ</button>
+      <button id="shop-open-btn" class="play-btn shop-btn">МАГАЗИН</button>
+      <button id="ach-open-btn" class="play-btn ach-btn">ДОСТИЖЕНИЯ<span id="menu-ach-badge" class="btn-badge">0/10</span></button>
+      <button id="lb-open-btn" class="play-btn rank-btn">РЕЙТИНГ</button>
+      <button id="menu-sound-btn" class="play-btn secondary">ЗВУК: ВКЛ</button>
+      <div class="music-panel">
+        <input id="music-file-input" type="file" accept="audio/*" class="hidden" />
+        <label for="music-file-input" class="music-btn-label">🎵 МУЗЫКА С ТЕЛЕФОНА</label>
+        <div id="music-track-name" class="music-track-name">ТРЕК НЕ ВЫБРАН</div>
+        <div class="music-vol-row">
+          <span>ГРОМК.</span>
+          <input id="music-vol-slider" class="music-vol-slider" type="range" min="0" max="100" value="45" />
+          <span id="music-vol-val">45%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Экран паузы -->
+  <div id="pause-screen" class="overlay-screen hidden">
+    <div class="game-title" style="font-size:28px;">ПАУЗА</div>
+    <div class="menu-buttons">
+      <button id="resume-btn" class="play-btn">ПРОДОЛЖИТЬ</button>
+      <button id="pause-shop-btn" class="play-btn shop-btn">МАГАЗИН</button>
+      <button id="pause-ach-btn" class="play-btn ach-btn">ДОСТИЖЕНИЯ<span id="pause-ach-badge" class="btn-badge">0/10</span></button>
+      <button id="pause-lb-btn" class="play-btn rank-btn">РЕЙТИНГ</button>
+      <label for="music-file-input" class="music-btn-label">🎵 СМЕНИТЬ МУЗЫКУ</label>
+      <button id="pause-menu-btn" class="play-btn secondary">МЕНЮ</button>
+    </div>
+  </div>
+
+  <!-- Экран достижений -->
+  <div id="achievements-screen" class="overlay-screen hidden">
+    <div class="shop-header">
+      <div class="shop-title">ДОСТИЖЕНИЯ</div>
+      <div class="shop-balance">ВЫПОЛНЕНО: <span id="ach-progress-val">0/10</span></div>
+    </div>
+    <div id="ach-list" class="ach-list"></div>
+    <div class="menu-buttons">
+      <button id="ach-back-btn" class="play-btn secondary">НАЗАД В МЕНЮ</button>
+    </div>
+  </div>
+
+  <!-- Экран магазина -->
+  <div id="shop-screen" class="overlay-screen hidden">
+    <div class="shop-header">
+      <div class="shop-title">МАГАЗИН СКИНОВ</div>
+      <div class="shop-balance">МОНЕТЫ: <span id="shop-coins-val">0</span></div>
+    </div>
+    <div class="shop-mult-banner">
+      МНОЖИТЕЛЬ ОЧКОВ: <span id="shop-mult-val" style="color:#4ade80;font-size:10px;">x1</span><br>
+      <span style="color:#fde047;">Каждый купленный скин: +1 к множителю</span>
+    </div>
+    <div class="shop-tabs">
+      <button class="shop-tab active" data-tab="weapon">ОРУЖИЕ</button>
+      <button class="shop-tab" data-tab="enemy">ВРАГИ</button>
+      <button class="shop-tab" data-tab="obstacle">ПРЕПЯТСТВИЯ</button>
+    </div>
+    <div id="skins-grid" class="skins-grid"></div>
+    <div class="menu-buttons">
+      <button id="shop-back-btn" class="play-btn secondary">НАЗАД В МЕНЮ</button>
+    </div>
+  </div>
+
+  <!-- Экран онлайн-рейтинга -->
+  <div id="leaderboard-screen" class="overlay-screen hidden">
+    <div class="shop-header">
+      <div class="shop-title">ОНЛАЙН РЕЙТИНГ</div>
+      <button id="lb-refresh-btn" class="lb-small-btn refresh">ОБНОВИТЬ</button>
+    </div>
+    <div class="lb-container">
+      <div class="lb-nick-row">
+        <input id="lb-nick-input" class="lb-input" type="text" maxlength="16" placeholder="НИКНЕЙМ..." />
+        <button id="lb-save-nick-btn" class="lb-small-btn">СОХРАНИТЬ</button>
+      </div>
+      <div id="lb-status" class="lb-status"></div>
+      <div class="lb-table-wrap">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th style="width:46px;">#</th>
+              <th>НИКНЕЙМ</th>
+              <th style="width:76px;">ОЧКИ</th>
+              <th style="width:105px;">СКИН</th>
+            </tr>
+          </thead>
+          <tbody id="lb-tbody"></tbody>
+        </table>
+      </div>
+      <div id="lb-my-summary" class="lb-my-summary">ЗАГРУЗКА...</div>
+    </div>
+    <div class="menu-buttons">
+      <button id="lb-back-btn" class="play-btn secondary">НАЗАД В МЕНЮ</button>
+    </div>
+  </div>
+
+  <!-- Экран Game Over -->
+  <div id="gameover-screen" class="overlay-screen hidden">
+    <div class="game-title" style="color:#ff2a2a;">ВЫ ПОГИБЛИ</div>
+    <div class="stats-box">
+      СЧЕТ: <span id="final-score">0</span><br>
+      РЕКОРД: <span id="best-score-end">0</span><br>
+      МОНЕТЫ: <span id="coins-end" style="color:#ffe066;">0</span>
+      <div id="over-rank-badge" class="over-rank-badge hidden"></div>
+    </div>
+    <div class="menu-buttons">
+      <button id="restart-btn" class="play-btn">ЕЩЁ РАЗ</button>
+      <button id="over-ach-btn" class="play-btn ach-btn">ДОСТИЖЕНИЯ<span id="over-ach-badge" class="btn-badge">0/10</span></button>
+      <button id="over-lb-btn" class="play-btn rank-btn">РЕЙТИНГ</button>
+      <button id="over-shop-btn" class="play-btn shop-btn">МАГАЗИН</button>
+      <button id="over-menu-btn" class="play-btn secondary">МЕНЮ</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    (() => {
+      // ==========================================
+      // 1. ЗВУКОВОЙ ДВИЖОК (Web Audio API)
+      // ==========================================
+      let audioCtx = null;
+      let soundEnabled = true;
+
+      // Пользовательская фоновая музыка (загрузка из файлов на телефоне)
+      const bgMusic = new Audio();
+      bgMusic.loop = true;
+      bgMusic.preload = 'auto';
+      let bgMusicVolume = parseFloat(localStorage.getItem('doom_runner_music_vol') || '0.45');
+      bgMusic.volume = bgMusicVolume;
+      let bgMusicUrl = null;
+      let hasCustomMusic = false;
+
+      function syncBgMusicPlayback() {
+        if (!hasCustomMusic) return;
+        if (soundEnabled && (gameState === 'playing' || gameState === 'paused')) {
+          bgMusic.volume = bgMusicVolume;
+          bgMusic.play().catch(() => {});
+        } else if (!soundEnabled) {
+          bgMusic.pause();
+        }
+      }
+
+      function initAudio() {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        syncBgMusicPlayback();
+      }
+
+      function playShotgunSound() {
+        if (!soundEnabled || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        // Шум выстрела
+        const bufferSize = audioCtx.sampleRate * 0.25;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1400, now);
+        filter.frequency.exponentialRampToValueAtTime(160, now + 0.24);
+
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        noise.start(now);
+
+        // Низкий удар
+        const osc = audioCtx.createOscillator();
+        const oscGain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(35, now + 0.16);
+        oscGain.gain.setValueAtTime(0.35, now);
+        oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.16);
+        osc.connect(oscGain);
+        oscGain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      }
+
+      function playTone(freqStart, freqEnd, duration, type = 'square', volume = 0.18) {
+        if (!soundEnabled || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      function playPickupSound() { playTone(520, 980, 0.18, 'triangle', 0.2); }
+      function playCoinSound() { playTone(980, 1480, 0.12, 'sine', 0.18); }
+      function playBuySound() {
+        playTone(620, 920, 0.1, 'triangle', 0.22);
+        setTimeout(() => playTone(920, 1320, 0.15, 'triangle', 0.22), 90);
+      }
+      function playErrorSound() { playTone(180, 110, 0.18, 'sawtooth', 0.22); }
+      function playHitEnemySound() { playTone(240, 60, 0.2, 'sawtooth', 0.25); }
+      function playDamageSound() { playTone(180, 50, 0.28, 'sawtooth', 0.3); }
+      function playJumpSound() { playTone(180, 390, 0.14, 'square', 0.12); }
+      function playAchievementSound() {
+        playTone(523, 659, 0.12, 'triangle', 0.22);
+        setTimeout(() => playTone(659, 784, 0.12, 'triangle', 0.22), 110);
+        setTimeout(() => playTone(784, 1046, 0.25, 'triangle', 0.24), 220);
+      }
+
+      function playHeavenChord() {
+        playTone(523.25, 523.25, 0.45, 'sine', 0.18);
+        setTimeout(() => playTone(659.25, 659.25, 0.45, 'sine', 0.16), 80);
+        setTimeout(() => playTone(783.99, 783.99, 0.55, 'sine', 0.16), 160);
+        setTimeout(() => playTone(1046.5, 1046.5, 0.7, 'triangle', 0.14), 240);
+      }
+
+      function playPigBlessSound() {
+        playTone(880, 1174, 0.14, 'sine', 0.18);
+        setTimeout(() => playTone(1174, 1568, 0.22, 'triangle', 0.16), 90);
+      }
+
+      // ==========================================
+      // 1.5. СКИНЫ НА ДВУСТВОЛЬНЫЙ ДРОБОВИК
+      // ==========================================
+      const SKINS = [
+        {
+          id: 'classic',
+          name: 'Классика',
+          price: 0,
+          barrel: '#3a3d42',
+          barrelStroke: '#18191c',
+          shine: '#6b7280',
+          stock: '#5c3422',
+          stockStroke: '#241109',
+          grip: '#2d2422',
+          accent: '#ffd166',
+          flash: 'radial-gradient(circle, #fff 0%, #ffe600 30%, #ff4500 65%, transparent 75%)'
+        },
+        {
+          id: 'hellfire',
+          name: 'Огненный Ад',
+          price: 50,
+          barrel: '#2a1614',
+          barrelStroke: '#ff4500',
+          shine: '#ff6b00',
+          stock: '#3b0e08',
+          stockStroke: '#ff3300',
+          grip: '#1a0a08',
+          accent: '#ff8800',
+          flash: 'radial-gradient(circle, #fff 0%, #ff9900 35%, #d90429 68%, transparent 78%)'
+        },
+        {
+          id: 'gold',
+          name: 'Золото Преисподней',
+          price: 120,
+          barrel: '#d4af37',
+          barrelStroke: '#6e5200',
+          shine: '#fff3a1',
+          stock: '#7f1d1d',
+          stockStroke: '#450a0a',
+          grip: '#92400e',
+          accent: '#ef4444',
+          flash: 'radial-gradient(circle, #fff 0%, #fde047 35%, #ca8a04 68%, transparent 78%)'
+        },
+        {
+          id: 'plasma',
+          name: 'Плазма UAC',
+          price: 250,
+          barrel: '#e2e8f0',
+          barrelStroke: '#38bdf8',
+          shine: '#0ea5e9',
+          stock: '#334155',
+          stockStroke: '#0ea5e9',
+          grip: '#0f172a',
+          accent: '#38bdf8',
+          flash: 'radial-gradient(circle, #fff 0%, #7dd3fc 35%, #0284c7 68%, transparent 78%)'
+        },
+        {
+          id: 'toxic',
+          name: 'Кислотный Токсин',
+          price: 400,
+          barrel: '#1f2937',
+          barrelStroke: '#4ade80',
+          shine: '#22c55e',
+          stock: '#14532d',
+          stockStroke: '#4ade80',
+          grip: '#052e16',
+          accent: '#86efac',
+          flash: 'radial-gradient(circle, #fff 0%, #86efac 35%, #16a34a 68%, transparent 78%)'
+        },
+        {
+          id: 'void_crystal',
+          name: 'Кристалл Бездны',
+          price: 550,
+          barrel: '#4c1d95',
+          barrelStroke: '#22d3ee',
+          shine: '#a78bfa',
+          stock: '#1e1b4b',
+          stockStroke: '#67e8f9',
+          grip: '#0f172a',
+          accent: '#22d3ee',
+          flash: 'radial-gradient(circle, #fff 0%, #67e8f9 35%, #7c3aed 68%, transparent 78%)'
+        },
+        {
+          id: 'cyber_neon',
+          name: 'Неоновый Киберпанк',
+          price: 700,
+          barrel: '#18181b',
+          barrelStroke: '#ec4899',
+          shine: '#06b6d4',
+          stock: '#3b0764',
+          stockStroke: '#f472b6',
+          grip: '#09090b',
+          accent: '#22d3ee',
+          flash: 'radial-gradient(circle, #fff 0%, #f472b6 35%, #06b6d4 68%, transparent 78%)'
+        }
+      ];
+
+      const ENEMY_SKINS = [
+        {
+          id: 'imp_classic',
+          name: 'Классический Имп',
+          price: 0,
+          bodyColor: 0x9b2226,
+          headColor: 0xbb3e03,
+          eyeColor: 0xff2a2a,
+          hornColor: 0xf5d0a9,
+          emissive: 0x220400,
+          particleColor: 0xff3b00,
+          svgBody: '#9b2226',
+          svgHead: '#bb3e03',
+          svgEye: '#ff2a2a',
+          svgHorn: '#f5d0a9'
+        },
+        {
+          id: 'imp_ice',
+          name: 'Ледяной Призрак',
+          price: 30,
+          bodyColor: 0x38bdf8,
+          headColor: 0x7dd3fc,
+          eyeColor: 0xffffff,
+          hornColor: 0xe0f2fe,
+          emissive: 0x0c4a6e,
+          particleColor: 0x7dd3fc,
+          svgBody: '#38bdf8',
+          svgHead: '#7dd3fc',
+          svgEye: '#ffffff',
+          svgHorn: '#e0f2fe'
+        },
+        {
+          id: 'imp_gold',
+          name: 'Золотой Демон',
+          price: 60,
+          bodyColor: 0xd4af37,
+          headColor: 0xfbbf24,
+          eyeColor: 0xff6b00,
+          hornColor: 0xfef08a,
+          emissive: 0x78350f,
+          particleColor: 0xffb703,
+          svgBody: '#d4af37',
+          svgHead: '#fbbf24',
+          svgEye: '#ff6b00',
+          svgHorn: '#fef08a'
+        },
+        {
+          id: 'imp_toxic',
+          name: 'Токсичный Мутант',
+          price: 90,
+          bodyColor: 0x16a34a,
+          headColor: 0x22c55e,
+          eyeColor: 0xbef264,
+          hornColor: 0x4ade80,
+          emissive: 0x14532d,
+          particleColor: 0x4ade80,
+          svgBody: '#16a34a',
+          svgHead: '#22c55e',
+          svgEye: '#bef264',
+          svgHorn: '#4ade80'
+        },
+        {
+          id: 'imp_shadow',
+          name: 'Теневой Фантом',
+          price: 130,
+          bodyColor: 0x3b0764,
+          headColor: 0x581c87,
+          eyeColor: 0xe879f9,
+          hornColor: 0xc084fc,
+          emissive: 0x2e1065,
+          particleColor: 0xd946ef,
+          svgBody: '#3b0764',
+          svgHead: '#581c87',
+          svgEye: '#e879f9',
+          svgHorn: '#c084fc'
+        },
+        {
+          id: 'imp_frost_demon',
+          name: 'Ледяной Демон',
+          price: 170,
+          bodyColor: 0x0284c7,
+          headColor: 0x38bdf8,
+          eyeColor: 0xffffff,
+          hornColor: 0xbae6fd,
+          emissive: 0x082f49,
+          particleColor: 0x38bdf8,
+          svgBody: '#0284c7',
+          svgHead: '#38bdf8',
+          svgEye: '#ffffff',
+          svgHorn: '#bae6fd'
+        },
+        {
+          id: 'imp_royal_goblin',
+          name: 'Королевский Гоблин',
+          price: 220,
+          bodyColor: 0x6b21a8,
+          headColor: 0x9333ea,
+          eyeColor: 0xfde047,
+          hornColor: 0xfacc15,
+          emissive: 0x3b0764,
+          particleColor: 0xfacc15,
+          svgBody: '#6b21a8',
+          svgHead: '#9333ea',
+          svgEye: '#fde047',
+          svgHorn: '#facc15'
+        },
+        {
+          id: 'imp_biplane',
+          name: 'Адский Кукурузник',
+          price: 260,
+          bodyColor: 0x0057b7,
+          headColor: 0xf472b6,
+          eyeColor: 0xff0000,
+          hornColor: 0x991b1b,
+          emissive: 0x220400,
+          particleColor: 0xffa500,
+          isBiplane: true,
+          svgBody: '#0057b7',
+          svgHead: '#f472b6',
+          svgEye: '#ff0000',
+          svgHorn: '#991b1b'
+        },
+        {
+          id: 'imp_pal_laich',
+          name: 'Пал Лаич',
+          subtitle: 'Грех Лицемерия',
+          price: 320,
+          bodyColor: 0x111111,
+          headColor: 0xd1d5db,
+          eyeColor: 0xffffff,
+          hornColor: 0x262626,
+          emissive: 0x000000,
+          particleColor: 0xd4d4d8,
+          isPalLaich: true,
+          svgBody: '#111111',
+          svgHead: '#d1d5db',
+          svgEye: '#ffffff',
+          svgHorn: '#262626'
+        }
+      ];
+
+      const ACHIEVEMENTS = [
+        { id: 'first_blood', icon: '🩸', name: 'Первая кровь', desc: 'Уничтожь 1 врага', goal: 1, reward: 15, getVal: () => totalKills },
+        { id: 'demon_hunter', icon: '🔥', name: 'Охотник на демонов', desc: 'Уничтожь 25 врагов за всё время', goal: 25, reward: 50, getVal: () => totalKills },
+        { id: 'hell_slayer', icon: '💀', name: 'Палач Ада', desc: 'Уничтожь 100 врагов за всё время', goal: 100, reward: 150, getVal: () => totalKills },
+        { id: 'soul_collector', icon: '🪙', name: 'Сборщик душ', desc: 'Собери 50 монет за всё время', goal: 50, reward: 30, getVal: () => totalCoinsCollected },
+        { id: 'hell_millionaire', icon: '💰', name: 'Миллионер Преисподней', desc: 'Собери 500 монет за всё время', goal: 500, reward: 120, getVal: () => totalCoinsCollected },
+        { id: 'marathoner', icon: '🏃', name: 'Марафонец', desc: 'Набери 1 000 очков в одном забеге', goal: 1000, reward: 40, getVal: () => Math.max(Math.floor(score), bestScore) },
+        { id: 'uac_legend', icon: '👑', name: 'Легенда UAC', desc: 'Набери 5 000 очков в одном забеге', goal: 5000, reward: 150, getVal: () => Math.max(Math.floor(score), bestScore) },
+        { id: 'collector', icon: '🎨', name: 'Коллекционер', desc: 'Купи 3 платных скина в магазине', goal: 3, reward: 60, getVal: () => getPaidSkinsCount() },
+        { id: 'skin_tycoon', icon: '💎', name: 'Магнат скинов', desc: 'Купи 6 платных скина в магазине', goal: 6, reward: 120, getVal: () => getPaidSkinsCount() },
+        { id: 'hypocrite_down', icon: '🎭', name: 'Свергнутый Лицемер', desc: 'Купи и уничтожь врага «Пал Лаич»', goal: 1, reward: 100, getVal: () => palLaichKilled }
+      ];
+
+      const OBSTACLE_SKINS = [
+        {
+          id: 'obs_classic',
+          name: 'Красная бочка',
+          price: 0,
+          bodyColor: 0x991b1b,
+          ringColor: 0xffd166,
+          emissive: 0x1a0303,
+          metalness: 0.25,
+          roughness: 0.7,
+          svgBody: '#991b1b',
+          svgRing: '#ffd166',
+          svgSymbol: '🔥'
+        },
+        {
+          id: 'obs_rad',
+          name: 'Радиоактивная бочка',
+          price: 35,
+          bodyColor: 0x65a30d,
+          ringColor: 0xfacc15,
+          emissive: 0x1a2e05,
+          metalness: 0.3,
+          roughness: 0.6,
+          svgBody: '#65a30d',
+          svgRing: '#facc15',
+          svgSymbol: '☢'
+        },
+        {
+          id: 'obs_cryo',
+          name: 'Крио-контейнер',
+          price: 65,
+          bodyColor: 0x0284c7,
+          ringColor: 0xe0f2fe,
+          emissive: 0x082f49,
+          metalness: 0.45,
+          roughness: 0.3,
+          svgBody: '#0284c7',
+          svgRing: '#e0f2fe',
+          svgSymbol: '❄'
+        },
+        {
+          id: 'obs_cyber',
+          name: 'Кибер-бочка UAC',
+          price: 100,
+          bodyColor: 0x18181b,
+          ringColor: 0xff2a2a,
+          emissive: 0x450a0a,
+          metalness: 0.7,
+          roughness: 0.35,
+          svgBody: '#18181b',
+          svgRing: '#ff2a2a',
+          svgSymbol: '⚡'
+        },
+        {
+          id: 'obs_gold',
+          name: 'Золотой сейф',
+          price: 140,
+          bodyColor: 0xd4af37,
+          ringColor: 0x422006,
+          emissive: 0x713f12,
+          metalness: 0.85,
+          roughness: 0.25,
+          svgBody: '#d4af37',
+          svgRing: '#422006',
+          svgSymbol: '★'
+        },
+        {
+          id: 'obs_reactor',
+          name: 'Бочка-Реактор',
+          price: 180,
+          bodyColor: 0x15803d,
+          ringColor: 0xfde047,
+          emissive: 0x166534,
+          metalness: 0.4,
+          roughness: 0.4,
+          svgBody: '#15803d',
+          svgRing: '#fde047',
+          svgSymbol: '☢'
+        },
+        {
+          id: 'barrel_pripyat_tank',
+          name: 'Припятский танк',
+          subtitle: 'Разбомблённый танк Зоны',
+          price: 340,
+          bodyColor: 0x4b5320,
+          ringColor: 0xfacc15,
+          emissive: 0x1c1917,
+          metalness: 0.5,
+          roughness: 0.85,
+          isPripyatTank: true,
+          svgBody: '#4b5320',
+          svgRing: '#facc15',
+          svgSymbol: '☢'
+        }
+      ];
+
+      function buildWeaponSVG(skin) {
+        return `<svg viewBox="0 0 200 170" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <rect x="64" y="25" width="32" height="95" rx="4" fill="${skin.barrel}" stroke="${skin.barrelStroke}" stroke-width="4"/>
+          <rect x="104" y="25" width="32" height="95" rx="4" fill="${skin.barrel}" stroke="${skin.barrelStroke}" stroke-width="4"/>
+          <rect x="68" y="28" width="10" height="86" fill="${skin.shine}" opacity="0.75"/>
+          <rect x="108" y="28" width="10" height="86" fill="${skin.shine}" opacity="0.75"/>
+          <rect x="97" y="18" width="6" height="10" fill="${skin.accent}"/>
+          <ellipse cx="80" cy="28" rx="11" ry="5" fill="#111"/>
+          <ellipse cx="120" cy="28" rx="11" ry="5" fill="#111"/>
+          <path d="M52 110 L148 110 L165 170 L35 170 Z" fill="${skin.stock}" stroke="${skin.stockStroke}" stroke-width="4"/>
+          <rect x="62" y="96" width="76" height="22" rx="3" fill="${skin.grip}" stroke="#120d0c" stroke-width="3"/>
+          <rect x="28" y="135" width="44" height="35" rx="8" fill="#4a3b32" stroke="#1c1512" stroke-width="3"/>
+          <rect x="128" y="135" width="44" height="35" rx="8" fill="#4a3b32" stroke="#1c1512" stroke-width="3"/>
+        </svg>`;
+      }
+
+      function buildEnemySVG(skin) {
+        if (skin.isPalLaich) {
+          return `<svg viewBox="0 0 120 110" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="120" height="110" fill="#09090b"/>
+            <!-- Тёмный костюм/плечи -->
+            <path d="M12 110 L26 84 L60 94 L94 84 L108 110 Z" fill="#18181b" stroke="#000" stroke-width="2"/>
+            <polygon points="48,90 60,110 72,90" fill="#27272a"/>
+            <!-- Бледно-серое высококонтрастное лицо-маска -->
+            <ellipse cx="60" cy="50" rx="28" ry="36" fill="#d4d4d8" stroke="#18181b" stroke-width="3"/>
+            <ellipse cx="60" cy="40" rx="20" ry="16" fill="#f4f4f5" opacity="0.55"/>
+            <!-- Уши-силуэты -->
+            <ellipse cx="30" cy="52" rx="4" ry="10" fill="#3f3f46"/>
+            <ellipse cx="90" cy="52" rx="4" ry="10" fill="#3f3f46"/>
+            <!-- Глубокие чёрные глазницы -->
+            <ellipse cx="47" cy="46" rx="10" ry="8" fill="#000000"/>
+            <ellipse cx="73" cy="46" rx="10" ry="8" fill="#000000"/>
+            <!-- Крошечные яркие белые блики -->
+            <circle cx="48" cy="45" r="1.7" fill="#ffffff"/>
+            <circle cx="72" cy="45" r="1.7" fill="#ffffff"/>
+            <!-- Тень носа -->
+            <path d="M58 49 L55 64 L65 64 L62 49 Z" fill="#52525b" opacity="0.75"/>
+            <!-- Зловещая чёрная тень-улыбка -->
+            <path d="M40 72 Q60 80 80 72 Q60 88 40 72 Z" fill="#000000"/>
+            <rect x="50" y="73" width="20" height="2" fill="#71717a" opacity="0.45"/>
+          </svg>`;
+        }
+        if (skin.isBiplane) {
+          return `<svg viewBox="0 0 120 110" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <!-- Задний огонь и дым из выхлопа -->
+            <circle cx="60" cy="48" r="24" fill="#ff4500" opacity="0.22"/>
+            <ellipse cx="32" cy="56" rx="8" ry="4" fill="#ff6a00" opacity="0.8"/>
+            <ellipse cx="88" cy="56" rx="8" ry="4" fill="#ff6a00" opacity="0.8"/>
+            <!-- Слегка наклонённое крыло (эффект пикирования прямо на тебя) -->
+            <g transform="rotate(-6 60 56)">
+              <!-- Нижнее деревянное крыло -->
+              <rect x="6" y="70" width="108" height="10" rx="2" fill="#8b5a2b" stroke="#3e240e" stroke-width="2"/>
+              <!-- Стойки -->
+              <rect x="18" y="28" width="5" height="44" fill="#3e240e"/>
+              <rect x="97" y="28" width="5" height="44" fill="#3e240e"/>
+              <!-- Фронтальный торец бочки-фюзеляжа (синий верх / жёлтый низ) -->
+              <circle cx="60" cy="56" r="24" fill="#ffd700" stroke="#111" stroke-width="2.5"/>
+              <path d="M36 56 A24 24 0 0 1 84 56 Z" fill="#0057b7" stroke="#111" stroke-width="2"/>
+              <circle cx="60" cy="56" r="19" fill="none" stroke="#94a3b8" stroke-width="2" opacity="0.7"/>
+              <!-- Дьявольская свинья обжорства, выглядывающая прямо на игрока -->
+              <circle cx="60" cy="36" r="14" fill="#f472b6" stroke="#450a0a" stroke-width="2"/>
+              <polygon points="48,28 42,12 55,22" fill="#b91c1c"/>
+              <polygon points="72,28 78,12 65,22" fill="#b91c1c"/>
+              <ellipse cx="60" cy="39" rx="7" ry="4.5" fill="#db2777" stroke="#450a0a" stroke-width="1"/>
+              <circle cx="57.5" cy="39" r="1.2" fill="#111"/>
+              <circle cx="62.5" cy="39" r="1.2" fill="#111"/>
+              <circle cx="53.5" cy="33" r="2.3" fill="#ff0000"/>
+              <circle cx="66.5" cy="33" r="2.3" fill="#ff0000"/>
+              <!-- Верхнее деревянное крыло -->
+              <rect x="6" y="22" width="108" height="9" rx="2" fill="#a06c3a" stroke="#3e240e" stroke-width="2"/>
+              <!-- Размытый круг вращающегося пропеллера прямо спереди -->
+              <circle cx="60" cy="56" r="29" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="2" stroke-dasharray="10 8"/>
+              <rect x="57" y="24" width="6" height="64" rx="2" fill="#1f140d" transform="rotate(28 60 56)"/>
+              <rect x="28" y="53" width="64" height="6" rx="2" fill="#1f140d" transform="rotate(28 60 56)"/>
+              <circle cx="60" cy="56" r="6" fill="#475569" stroke="#111" stroke-width="2"/>
+            </g>
+          </svg>`;
+        }
+        return `<svg viewBox="0 0 120 110" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="32,32 22,8 44,24" fill="${skin.svgHorn}"/>
+          <polygon points="88,32 98,8 76,24" fill="${skin.svgHorn}"/>
+          <rect x="30" y="54" width="60" height="54" rx="8" fill="${skin.svgBody}" stroke="#111" stroke-width="3"/>
+          <rect x="36" y="22" width="48" height="38" rx="6" fill="${skin.svgHead}" stroke="#111" stroke-width="3"/>
+          <rect x="44" y="34" width="11" height="8" rx="2" fill="${skin.svgEye}"/>
+          <rect x="65" y="34" width="11" height="8" rx="2" fill="${skin.svgEye}"/>
+          <rect x="48" y="48" width="24" height="5" rx="2" fill="#111"/>
+        </svg>`;
+      }
+
+      function buildObstacleSVG(skin) {
+        if (skin.isPripyatTank) {
+          return `<svg viewBox="0 0 120 110" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <!-- Дым над подбитым танком -->
+            <circle cx="72" cy="24" r="10" fill="#52525b" opacity="0.55"/>
+            <circle cx="82" cy="14" r="8" fill="#71717a" opacity="0.4"/>
+            <circle cx="62" cy="18" r="7" fill="#3f3f46" opacity="0.5"/>
+            <!-- Гусеницы -->
+            <rect x="14" y="70" width="92" height="22" rx="8" fill="#1c1917" stroke="#09090b" stroke-width="2.5"/>
+            <circle cx="26" cy="81" r="6" fill="#3f3f46" stroke="#18181b" stroke-width="1.5"/>
+            <circle cx="44" cy="81" r="6" fill="#3f3f46" stroke="#18181b" stroke-width="1.5"/>
+            <circle cx="62" cy="81" r="6" fill="#3f3f46" stroke="#18181b" stroke-width="1.5"/>
+            <circle cx="80" cy="81" r="6" fill="#3f3f46" stroke="#18181b" stroke-width="1.5"/>
+            <circle cx="96" cy="81" r="5" fill="#3f3f46" stroke="#18181b" stroke-width="1.5"/>
+            <!-- Ржавый обгоревший корпус -->
+            <path d="M18 70 L28 52 L92 52 L102 70 Z" fill="#4b5320" stroke="#1c1917" stroke-width="2.5"/>
+            <path d="M40 52 L56 64 L78 52 Z" fill="#292524" opacity="0.65"/>
+            <path d="M32 62 L44 58 L39 68" fill="none" stroke="#111" stroke-width="1.5"/>
+            <!-- Скошенная подбитая башня -->
+            <g transform="rotate(-11 58 44)">
+              <path d="M34 52 L40 34 L76 34 L82 52 Z" fill="#57534e" stroke="#1c1917" stroke-width="2.5"/>
+              <path d="M42 36 L58 44 L48 52 Z" fill="#7c2d12" opacity="0.55"/>
+              <!-- Обломок погнутого ствола -->
+              <rect x="76" y="40" width="28" height="7" rx="1.5" fill="#292524" stroke="#09090b" stroke-width="1.5" transform="rotate(8 76 42)"/>
+            </g>
+            <!-- Маленький жёлто-чёрный знак радиации -->
+            <polygon points="90,56 100,72 80,72" fill="#facc15" stroke="#111" stroke-width="1.5"/>
+            <text x="90" y="70" text-anchor="middle" font-size="9" font-weight="bold" fill="#111">☢</text>
+          </svg>`;
+        }
+        return `<svg viewBox="0 0 120 110" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <rect x="32" y="14" width="56" height="88" rx="10" fill="${skin.svgBody}" stroke="#111" stroke-width="3"/>
+          <rect x="30" y="24" width="60" height="10" rx="3" fill="${skin.svgRing}" stroke="#111" stroke-width="2"/>
+          <rect x="30" y="76" width="60" height="10" rx="3" fill="${skin.svgRing}" stroke="#111" stroke-width="2"/>
+          <text x="60" y="64" text-anchor="middle" font-size="22" fill="#fff">${skin.svgSymbol}</text>
+        </svg>`;
+      }
+
+      // ==========================================
+      // 2. ПРОЦЕДУРНЫЕ РЕТРО-ТЕКСТУРЫ (Canvas API)
+      // ==========================================
+      function createPixelTexture(type) {
+        const size = 64;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        if (type === 'floor') {
+          ctx.fillStyle = '#332624';
+          ctx.fillRect(0, 0, size, size);
+          // Каменная плитка
+          ctx.strokeStyle = '#1b1110';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(1, 1, 30, 30);
+          ctx.strokeRect(33, 1, 30, 30);
+          ctx.strokeRect(1, 33, 30, 30);
+          ctx.strokeRect(33, 33, 30, 30);
+          // Шум/пиксели
+          for (let i = 0; i < 140; i++) {
+            const x = Math.floor(Math.random() * size);
+            const y = Math.floor(Math.random() * size);
+            ctx.fillStyle = Math.random() > 0.5 ? '#46332f' : '#241917';
+            ctx.fillRect(x, y, 2, 2);
+          }
+        } else if (type === 'wall') {
+          ctx.fillStyle = '#4a2118';
+          ctx.fillRect(0, 0, size, size);
+          // Кирпичи
+          for (let y = 0; y < size; y += 16) {
+            const offset = (y / 16) % 2 === 0 ? 0 : 16;
+            for (let x = -16; x < size; x += 32) {
+              ctx.fillStyle = Math.random() > 0.4 ? '#6e2c1e' : '#572216';
+              ctx.fillRect(x + offset + 2, y + 2, 28, 12);
+            }
+          }
+          // Металлическая окантовка
+          ctx.fillStyle = '#292220';
+          ctx.fillRect(0, 0, size, 4);
+          ctx.fillRect(0, size - 4, size, 4);
+        } else if (type === 'lava') {
+          ctx.fillStyle = '#b32400';
+          ctx.fillRect(0, 0, size, size);
+          for (let i = 0; i < 65; i++) {
+            ctx.fillStyle = Math.random() > 0.45 ? '#ff6a00' : '#ffae00';
+            const x = Math.floor(Math.random() * size);
+            const y = Math.floor(Math.random() * size);
+            ctx.fillRect(x, y, 4 + Math.random() * 6, 3 + Math.random() * 4);
+          }
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        return tex;
+      }
+
+      function createPalLaichFaceTexture() {
+        const size = 128;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        // База: мрачный монохромный градиент лица
+        const grad = ctx.createRadialGradient(64, 52, 10, 64, 64, 72);
+        grad.addColorStop(0, '#f4f4f5');
+        grad.addColorStop(0.55, '#a1a1aa');
+        grad.addColorStop(1, '#18181b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+
+        // Зернистый эффект гравюры / фото-шума
+        for (let i = 0; i < 950; i++) {
+          const x = Math.random() * size;
+          const y = Math.random() * size;
+          const a = Math.random() * 0.25;
+          ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+          ctx.fillRect(x, y, 2, 2);
+        }
+
+        // Тёмные скулы и челюсть
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(0, 96, size, 32);
+        ctx.fillRect(0, 0, 12, size);
+        ctx.fillRect(size - 12, 0, 12, size);
+
+        // Глубокие абсолютно чёрные глазницы
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.ellipse(42, 50, 18, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(86, 50, 18, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Крошечные яркие белые точки-блики
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(43, 49, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(85, 49, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Тень носа
+        ctx.fillStyle = 'rgba(20,20,20,0.55)';
+        ctx.beginPath();
+        ctx.moveTo(64, 52);
+        ctx.lineTo(54, 78);
+        ctx.lineTo(74, 78);
+        ctx.closePath();
+        ctx.fill();
+
+        // Широкая зловещая чёрная тень вместо рта
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.moveTo(28, 92);
+        ctx.quadraticCurveTo(64, 102, 100, 92);
+        ctx.quadraticCurveTo(64, 118, 28, 92);
+        ctx.fill();
+
+        // Едва заметный ряд бледных зубов в тени
+        ctx.fillStyle = 'rgba(180,180,185,0.45)';
+        ctx.fillRect(46, 95, 36, 4);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.magFilter = THREE.LinearFilter;
+        return tex;
+      }
+
+      const palLaichFaceTex = createPalLaichFaceTexture();
+
+      // ==========================================
+      // 3. НАСТРОЙКА THREE.JS
+      // ==========================================
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x160504);
+      scene.fog = new THREE.FogExp2(0x1a0604, 0.032);
+
+      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 2.0, 6);
+
+      // Освещение
+      const ambientLight = new THREE.AmbientLight(0xffb4a2, 0.55);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffd6a5, 0.85);
+      dirLight.position.set(2, 10, 6);
+      scene.add(dirLight);
+
+      const flickerLight = new THREE.PointLight(0xff4500, 1.5, 22);
+      flickerLight.position.set(0, 3.5, -2);
+      scene.add(flickerLight);
+
+      // Текстуры
+      const floorTex = createPixelTexture('floor');
+      floorTex.repeat.set(3, 18);
+      const wallTex = createPixelTexture('wall');
+      wallTex.repeat.set(16, 1.5);
+      const lavaTex = createPixelTexture('lava');
+      lavaTex.repeat.set(1, 20);
+
+      // Пол коридора
+      const floorGeo = new THREE.PlaneGeometry(9.6, 110);
+      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.9 });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(0, 0, -40);
+      scene.add(floor);
+
+      // Лава по бокам
+      const lavaGeo = new THREE.PlaneGeometry(3, 110);
+      const lavaMat = new THREE.MeshBasicMaterial({ map: lavaTex });
+      const lavaLeft = new THREE.Mesh(lavaGeo, lavaMat);
+      lavaLeft.rotation.x = -Math.PI / 2;
+      lavaLeft.position.set(-6.2, -0.25, -40);
+      scene.add(lavaLeft);
+
+      const lavaRight = lavaLeft.clone();
+      lavaRight.position.set(6.2, -0.25, -40);
+      scene.add(lavaRight);
+
+      // Стены
+      const wallGeo = new THREE.BoxGeometry(1, 7.5, 110);
+      const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 });
+      const wallLeft = new THREE.Mesh(wallGeo, wallMat);
+      wallLeft.position.set(-7.6, 3.2, -40);
+      scene.add(wallLeft);
+
+      const wallRight = wallLeft.clone();
+      wallRight.position.set(7.6, 3.2, -40);
+      scene.add(wallRight);
+
+      // Потолок
+      const ceilGeo = new THREE.PlaneGeometry(16, 110);
+      const ceilMat = new THREE.MeshStandardMaterial({ color: 0x1e0b09, roughness: 1 });
+      const ceiling = new THREE.Mesh(ceilGeo, ceilMat);
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.set(0, 6.8, -40);
+      scene.add(ceiling);
+
+      // ==========================================
+      // 4. СОСТОЯНИЕ ИГРЫ И ОБЪЕКТЫ
+      // ==========================================
+      const LANES = [-2.6, 0, 2.6];
+      let gameState = 'start'; // start | playing | paused | shop | leaderboard | gameover
+      let score = 0;
+      let bestScore = parseInt(localStorage.getItem('doom_runner_best') || '0', 10);
+      let coins = parseInt(localStorage.getItem('doom_runner_coins') || '0', 10);
+      let totalKills = parseInt(localStorage.getItem('doom_runner_total_kills') || '0', 10);
+      let totalCoinsCollected = parseInt(localStorage.getItem('doom_runner_total_coins') || '0', 10);
+      let palLaichKilled = parseInt(localStorage.getItem('doom_runner_pal_laich_killed') || '0', 10);
+      let unlockedAchievements = JSON.parse(localStorage.getItem('doom_runner_achievements') || '[]');
+      let ownedSkins = JSON.parse(localStorage.getItem('doom_runner_owned_skins') || '["classic"]');
+      let equippedSkinId = localStorage.getItem('doom_runner_equipped_skin') || 'classic';
+      if (!ownedSkins.includes(equippedSkinId)) equippedSkinId = 'classic';
+
+      let ownedEnemySkins = JSON.parse(localStorage.getItem('doom_runner_owned_enemy_skins') || '["imp_classic"]');
+      let equippedEnemySkinId = localStorage.getItem('doom_runner_equipped_enemy_skin') || 'imp_classic';
+      if (!ownedEnemySkins.includes(equippedEnemySkinId)) equippedEnemySkinId = 'imp_classic';
+
+      let ownedObstacleSkins = JSON.parse(localStorage.getItem('doom_runner_owned_obstacle_skins') || '["obs_classic"]');
+      let equippedObstacleSkinId = localStorage.getItem('doom_runner_equipped_obstacle_skin') || 'obs_classic';
+
+      // Безопасная миграция скина «Адский Кукурузник» из препятствий во враги
+      if (ownedObstacleSkins.includes('obs_biplane')) {
+        ownedObstacleSkins = ownedObstacleSkins.filter(id => id !== 'obs_biplane');
+        if (!ownedEnemySkins.includes('imp_biplane')) {
+          ownedEnemySkins.push('imp_biplane');
+        }
+        if (equippedObstacleSkinId === 'obs_biplane') {
+          equippedObstacleSkinId = 'obs_classic';
+          equippedEnemySkinId = 'imp_biplane';
+        }
+        localStorage.setItem('doom_runner_owned_obstacle_skins', JSON.stringify(ownedObstacleSkins));
+        localStorage.setItem('doom_runner_equipped_obstacle_skin', equippedObstacleSkinId);
+        localStorage.setItem('doom_runner_owned_enemy_skins', JSON.stringify(ownedEnemySkins));
+        localStorage.setItem('doom_runner_equipped_enemy_skin', equippedEnemySkinId);
+      }
+
+      if (!ownedObstacleSkins.includes(equippedObstacleSkinId)) equippedObstacleSkinId = 'obs_classic';
+
+      let currentShopTab = 'weapon'; // weapon | enemy | obstacle
+
+      function getPaidSkinsCount() {
+        const paidWeapons = ownedSkins.filter(id => id !== 'classic').length;
+        const paidEnemies = ownedEnemySkins.filter(id => id !== 'imp_classic').length;
+        const paidObstacles = ownedObstacleSkins.filter(id => id !== 'obs_classic').length;
+        return paidWeapons + paidEnemies + paidObstacles;
+      }
+
+      function getScoreMultiplier() {
+        return Math.max(1, getPaidSkinsCount());
+      }
+
+      function getEquippedEnemySkin() {
+        return ENEMY_SKINS.find(s => s.id === equippedEnemySkinId) || ENEMY_SKINS[0];
+      }
+
+      function getEquippedObstacleSkin() {
+        return OBSTACLE_SKINS.find(s => s.id === equippedObstacleSkinId) || OBSTACLE_SKINS[0];
+      }
+
+      // Никнейм игрока
+      let playerNickname = localStorage.getItem('doom_runner_nick') || '';
+      if (!playerNickname) {
+        playerNickname = `SLAYER_${Math.floor(1000 + Math.random() * 9000)}`;
+        localStorage.setItem('doom_runner_nick', playerNickname);
+      }
+
+      // Firebase (Auth + Firestore)
+      const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+      let fbApp = null;
+      let fbAuth = null;
+      let fbDb = null;
+      let fbUser = null;
+      let fbReady = false;
+      let fbInitPromise = null;
+
+      function getLeaderboardCol() {
+        return collection(fbDb, 'artifacts', appId, 'public', 'data', 'leaderboard');
+      }
+
+      async function initFirebase() {
+        if (fbInitPromise) return fbInitPromise;
+        fbInitPromise = (async () => {
+          try {
+            if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+              throw new Error('Firebase config missing');
+            }
+            const firebaseConfig = JSON.parse(__firebase_config);
+            fbApp = initializeApp(firebaseConfig);
+            fbAuth = getAuth(fbApp);
+            fbDb = getFirestore(fbApp);
+
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              const cred = await signInWithCustomToken(fbAuth, __initial_auth_token);
+              fbUser = cred.user;
+            } else {
+              const cred = await signInAnonymously(fbAuth);
+              fbUser = cred.user;
+            }
+            fbReady = Boolean(fbUser);
+            return fbReady;
+          } catch (err) {
+            console.warn('Firebase init error:', err);
+            fbReady = false;
+            return false;
+          }
+        })();
+        return fbInitPromise;
+      }
+
+      let hp = 100;
+      let ammo = 12;
+      let speed = 18;
+      let currentLane = 1;
+      let targetX = 0;
+
+      // Физика прыжка и подката
+      let playerY = 2.0;
+      let velY = 0;
+      let isJumping = false;
+      let slideTimer = 0;
+
+      // Состояние миров: Ад <-> Рай
+      let currentWorld = 'hell'; // 'hell' | 'heaven'
+      let worldTimer = 0; // секунды в Аду до следующего портала (~120 сек)
+      let heavenTimer = 0; // оставшиеся секунды в Раю
+      const PORTAL_INTERVAL = 120; // ~2 минуты активной игры
+      const HEAVEN_DURATION = 22; // 22 секунды в Раю
+      let portalSpawned = false;
+
+      // Оружие и отдача
+      let recoil = 0;
+      let bobTime = 0;
+      let fireCooldown = 0;
+
+      // Объекты на трассе
+      const entities = [];
+      const particles = [];
+      let spawnTimer = 0;
+
+      // DOM элементы
+      const scoreEl = document.getElementById('score-val');
+      const hpEl = document.getElementById('hp-val');
+      const ammoEl = document.getElementById('ammo-val');
+      const coinsEl = document.getElementById('coins-val');
+      const startScreen = document.getElementById('start-screen');
+      const pauseScreen = document.getElementById('pause-screen');
+      const shopScreen = document.getElementById('shop-screen');
+      const achievementsScreen = document.getElementById('achievements-screen');
+      const leaderboardScreen = document.getElementById('leaderboard-screen');
+      const gameOverScreen = document.getElementById('gameover-screen');
+      const achListEl = document.getElementById('ach-list');
+      const achProgressValEl = document.getElementById('ach-progress-val');
+      const menuAchBadgeEl = document.getElementById('menu-ach-badge');
+      const pauseAchBadgeEl = document.getElementById('pause-ach-badge');
+      const overAchBadgeEl = document.getElementById('over-ach-badge');
+      const achToastEl = document.getElementById('ach-toast');
+      const toastIconEl = document.getElementById('toast-icon');
+      const toastNameEl = document.getElementById('toast-name');
+      const toastRewardEl = document.getElementById('toast-reward');
+      const heavenBadgeEl = document.getElementById('heaven-badge');
+      const heavenTimerValEl = document.getElementById('heaven-timer-val');
+      const bestStartEl = document.getElementById('best-score-start');
+      const bestEndEl = document.getElementById('best-score-end');
+      const coinsStartEl = document.getElementById('coins-start');
+      const coinsEndEl = document.getElementById('coins-end');
+      const shopCoinsEl = document.getElementById('shop-coins-val');
+      const hudMultEl = document.getElementById('hud-mult-val');
+      const menuMultEl = document.getElementById('menu-mult-val');
+      const shopMultEl = document.getElementById('shop-mult-val');
+      const skinsGridEl = document.getElementById('skins-grid');
+      const finalScoreEl = document.getElementById('final-score');
+      const overRankBadgeEl = document.getElementById('over-rank-badge');
+      const lbNickInput = document.getElementById('lb-nick-input');
+      const lbStatusEl = document.getElementById('lb-status');
+      const lbTbodyEl = document.getElementById('lb-tbody');
+      const lbMySummaryEl = document.getElementById('lb-my-summary');
+      const weaponEl = document.getElementById('weapon-container');
+      const weaponSvgHolder = document.getElementById('weapon-svg-holder');
+      const muzzleFlashEl = document.getElementById('muzzle-flash');
+      const damageFlashEl = document.getElementById('damage-flash');
+      const soundBtn = document.getElementById('sound-btn');
+      const menuSoundBtn = document.getElementById('menu-sound-btn');
+      const musicFileInput = document.getElementById('music-file-input');
+      const musicTrackNameEl = document.getElementById('music-track-name');
+      const musicVolSlider = document.getElementById('music-vol-slider');
+      const musicVolValEl = document.getElementById('music-vol-val');
+
+      // Инициализация ползунка громкости музыки
+      const initVolPct = Math.round(bgMusicVolume * 100);
+      musicVolSlider.value = String(initVolPct);
+      musicVolValEl.textContent = `${initVolPct}%`;
+
+      musicFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (bgMusicUrl) {
+          URL.revokeObjectURL(bgMusicUrl);
+        }
+        bgMusicUrl = URL.createObjectURL(file);
+        bgMusic.src = bgMusicUrl;
+        bgMusic.volume = bgMusicVolume;
+        hasCustomMusic = true;
+        musicTrackNameEl.textContent = file.name.replace(/\.[^/.]+$/, '');
+        initAudio();
+        if (soundEnabled) {
+          bgMusic.play().catch(() => {});
+        }
+      });
+
+      musicVolSlider.addEventListener('input', (e) => {
+        const pct = parseInt(e.target.value, 10);
+        bgMusicVolume = Math.max(0, Math.min(1, pct / 100));
+        bgMusic.volume = bgMusicVolume;
+        musicVolValEl.textContent = `${pct}%`;
+        localStorage.setItem('doom_runner_music_vol', String(bgMusicVolume));
+      });
+
+      function saveProgress() {
+        localStorage.setItem('doom_runner_best', String(bestScore));
+        localStorage.setItem('doom_runner_coins', String(coins));
+        localStorage.setItem('doom_runner_total_kills', String(totalKills));
+        localStorage.setItem('doom_runner_total_coins', String(totalCoinsCollected));
+        localStorage.setItem('doom_runner_pal_laich_killed', String(palLaichKilled));
+        localStorage.setItem('doom_runner_achievements', JSON.stringify(unlockedAchievements));
+        localStorage.setItem('doom_runner_owned_skins', JSON.stringify(ownedSkins));
+        localStorage.setItem('doom_runner_equipped_skin', equippedSkinId);
+        localStorage.setItem('doom_runner_owned_enemy_skins', JSON.stringify(ownedEnemySkins));
+        localStorage.setItem('doom_runner_equipped_enemy_skin', equippedEnemySkinId);
+        localStorage.setItem('doom_runner_owned_obstacle_skins', JSON.stringify(ownedObstacleSkins));
+        localStorage.setItem('doom_runner_equipped_obstacle_skin', equippedObstacleSkinId);
+        localStorage.setItem('doom_runner_nick', playerNickname);
+      }
+
+      function sanitizeNick(raw) {
+        const cleaned = (raw || '').trim().replace(/[^\p{L}\p{N}_\- ]/gu, '').slice(0, 16);
+        return cleaned || `SLAYER_${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+
+      function setLbStatus(msg, isError = false) {
+        lbStatusEl.textContent = msg;
+        lbStatusEl.classList.toggle('error', isError);
+      }
+
+      function getSkinMeta(skinId) {
+        return SKINS.find(s => s.id === skinId) || SKINS[0];
+      }
+
+      async function submitScoreToFirebase(forceUpdate = false) {
+        const ok = await initFirebase();
+        if (!ok || !fbUser) return { ok: false };
+        try {
+          const scoreToSave = Math.max(bestScore, Math.floor(score));
+          const ref = doc(getLeaderboardCol(), fbUser.uid);
+          if (forceUpdate || scoreToSave > 0) {
+            await setDoc(ref, {
+              uid: fbUser.uid,
+              nickname: playerNickname,
+              score: scoreToSave,
+              skin: equippedSkinId,
+              updatedAt: Date.now()
+            }, { merge: true });
+          }
+          const snap = await getDocs(getLeaderboardCol());
+          const rows = [];
+          snap.forEach(d => {
+            const data = d.data();
+            if (data && typeof data.score === 'number') {
+              rows.push({ uid: d.id, nickname: data.nickname || 'SLAYER', score: data.score, skin: data.skin || 'classic' });
+            }
+          });
+          rows.sort((a, b) => b.score - a.score);
+          const idx = rows.findIndex(r => r.uid === fbUser.uid);
+          return { ok: true, rank: idx >= 0 ? idx + 1 : null };
+        } catch (err) {
+          console.warn('Submit score error:', err);
+          return { ok: false };
+        }
+      }
+
+      async function loadLeaderboard() {
+        lbNickInput.value = playerNickname;
+        lbTbodyEl.innerHTML = '';
+        setLbStatus('ЗАГРУЗКА ТАБЛИЦЫ...');
+        lbMySummaryEl.textContent = 'ЗАГРУЗКА...';
+        const ok = await initFirebase();
+        if (!ok || !fbUser) {
+          setLbStatus('ОНЛАЙН РЕЙТИНГ НЕДОСТУПЕН', true);
+          lbMySummaryEl.textContent = `ВАШ НИК: ${playerNickname} | ЛОКАЛЬНЫЙ РЕКОРД: ${bestScore}`;
+          return;
+        }
+        try {
+          const snap = await getDocs(getLeaderboardCol());
+          const rows = [];
+          snap.forEach(d => {
+            const data = d.data();
+            if (data && typeof data.score === 'number') {
+              rows.push({
+                uid: d.id,
+                nickname: data.nickname || 'SLAYER',
+                score: data.score,
+                skin: data.skin || 'classic'
+              });
+            }
+          });
+          rows.sort((a, b) => b.score - a.score);
+
+          const top20 = rows.slice(0, 20);
+          if (top20.length === 0) {
+            lbTbodyEl.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:14px;color:#d97757;">ПОКА НЕТ РЕКОРДОВ</td></tr>';
+          } else {
+            top20.forEach((row, index) => {
+              const rank = index + 1;
+              const isMe = row.uid === fbUser.uid;
+              const tr = document.createElement('tr');
+              if (isMe) tr.className = 'me';
+
+              const tdRank = document.createElement('td');
+              let rankLabel = `${rank}`;
+              if (rank === 1) { rankLabel = '🥇 1'; tdRank.className = 'lb-rank-1'; }
+              else if (rank === 2) { rankLabel = '🥈 2'; tdRank.className = 'lb-rank-2'; }
+              else if (rank === 3) { rankLabel = '🥉 3'; tdRank.className = 'lb-rank-3'; }
+              tdRank.textContent = rankLabel;
+
+              const tdNick = document.createElement('td');
+              tdNick.textContent = row.nickname + (isMe ? ' (ВЫ)' : '');
+
+              const tdScore = document.createElement('td');
+              tdScore.textContent = String(row.score);
+              tdScore.style.color = '#ffe066';
+
+              const skinMeta = getSkinMeta(row.skin);
+              const tdSkin = document.createElement('td');
+              const skinWrap = document.createElement('div');
+              skinWrap.className = 'lb-skin-cell';
+              const dot = document.createElement('span');
+              dot.className = 'lb-skin-dot';
+              dot.style.background = skinMeta.shine;
+              const sName = document.createElement('span');
+              sName.textContent = skinMeta.name.split(' ')[0];
+              skinWrap.append(dot, sName);
+              tdSkin.appendChild(skinWrap);
+
+              tr.append(tdRank, tdNick, tdScore, tdSkin);
+              lbTbodyEl.appendChild(tr);
+            });
+          }
+
+          const myIndex = rows.findIndex(r => r.uid === fbUser.uid);
+          if (myIndex >= 0) {
+            lbMySummaryEl.textContent = `ВАШЕ МЕСТО: #${myIndex + 1} ИЗ ${rows.length} | НИК: ${playerNickname} | РЕКОРД: ${rows[myIndex].score}`;
+          } else {
+            lbMySummaryEl.textContent = `ВЫ ЕЩЁ НЕ В ТАБЛИЦЕ | НИК: ${playerNickname} | ЛОКАЛЬНЫЙ РЕКОРД: ${bestScore}`;
+          }
+          setLbStatus('');
+        } catch (err) {
+          console.warn('Load leaderboard error:', err);
+          setLbStatus('НЕ УДАЛОСЬ ЗАГРУЗИТЬ ТАБЛИЦУ', true);
+          lbMySummaryEl.textContent = `ВАШ НИК: ${playerNickname} | ЛОКАЛЬНЫЙ РЕКОРД: ${bestScore}`;
+        }
+      }
+
+      function applyEquippedSkin() {
+        const skin = SKINS.find(s => s.id === equippedSkinId) || SKINS[0];
+        weaponSvgHolder.innerHTML = buildWeaponSVG(skin);
+        muzzleFlashEl.style.background = skin.flash;
+      }
+
+      let toastQueue = [];
+      let toastShowing = false;
+
+      function showAchievementToast(ach) {
+        toastQueue.push(ach);
+        if (!toastShowing) processToastQueue();
+      }
+
+      function processToastQueue() {
+        if (toastQueue.length === 0) {
+          toastShowing = false;
+          return;
+        }
+        toastShowing = true;
+        const ach = toastQueue.shift();
+        toastIconEl.textContent = ach.icon;
+        toastNameEl.textContent = ach.name;
+        toastRewardEl.textContent = `+${ach.reward} МОНЕТ`;
+        achToastEl.classList.add('show');
+        playAchievementSound();
+        setTimeout(() => {
+          achToastEl.classList.remove('show');
+          setTimeout(processToastQueue, 400);
+        }, 2800);
+      }
+
+      function checkAchievements() {
+        let unlockedAny = false;
+        for (const ach of ACHIEVEMENTS) {
+          if (unlockedAchievements.includes(ach.id)) continue;
+          const val = ach.getVal();
+          if (val >= ach.goal) {
+            unlockedAchievements.push(ach.id);
+            coins += ach.reward;
+            unlockedAny = true;
+            showAchievementToast(ach);
+          }
+        }
+        if (unlockedAny) {
+          saveProgress();
+          updateHUD();
+        }
+      }
+
+      function renderAchievements() {
+        achProgressValEl.textContent = `${unlockedAchievements.length}/${ACHIEVEMENTS.length}`;
+        achListEl.innerHTML = '';
+        for (const ach of ACHIEVEMENTS) {
+          const isUnlocked = unlockedAchievements.includes(ach.id);
+          const current = Math.min(ach.goal, ach.getVal());
+          const pct = Math.min(100, Math.round((current / ach.goal) * 100));
+
+          const card = document.createElement('div');
+          card.className = 'ach-card' + (isUnlocked ? ' unlocked' : '');
+
+          card.innerHTML = `
+            <div class="ach-icon">${ach.icon}</div>
+            <div class="ach-info">
+              <div class="ach-top-row">
+                <div class="ach-name">${ach.name}</div>
+                <div class="ach-status">${isUnlocked ? 'ВЫПОЛНЕНО' : `${current}/${ach.goal}`}</div>
+              </div>
+              <div class="ach-desc">${ach.desc}</div>
+              <div class="ach-bar-wrap">
+                <div class="ach-bar-fill" style="width:${pct}%"></div>
+              </div>
+              <div class="ach-meta">
+                <span>НАГРАДА: +${ach.reward} МОНЕТ</span>
+                <span>${pct}%</span>
+              </div>
+            </div>
+          `;
+          achListEl.appendChild(card);
+        }
+      }
+
+      function enterHeaven() {
+        currentWorld = 'heaven';
+        heavenTimer = HEAVEN_DURATION;
+        portalSpawned = false;
+        heavenTimerValEl.textContent = String(Math.ceil(heavenTimer));
+        heavenBadgeEl.classList.remove('hidden');
+        playHeavenChord();
+      }
+
+      function exitHeaven() {
+        currentWorld = 'hell';
+        worldTimer = 0;
+        portalSpawned = false;
+        heavenBadgeEl.classList.add('hidden');
+      }
+
+      function syncSoundButtons() {
+        soundBtn.textContent = soundEnabled ? 'ЗВУК' : 'ВЫКЛ';
+        menuSoundBtn.textContent = soundEnabled ? 'ЗВУК: ВКЛ' : 'ЗВУК: ВЫКЛ';
+      }
+
+      function updateHUD() {
+        const mult = getScoreMultiplier();
+        const achStr = `${unlockedAchievements.length}/${ACHIEVEMENTS.length}`;
+        scoreEl.textContent = Math.floor(score);
+        hpEl.textContent = Math.max(0, Math.floor(hp));
+        ammoEl.textContent = ammo;
+        coinsEl.textContent = coins;
+        bestStartEl.textContent = bestScore;
+        coinsStartEl.textContent = coins;
+        shopCoinsEl.textContent = coins;
+        hudMultEl.textContent = `x${mult}`;
+        menuMultEl.textContent = `x${mult}`;
+        shopMultEl.textContent = `x${mult}`;
+        menuAchBadgeEl.textContent = achStr;
+        pauseAchBadgeEl.textContent = achStr;
+        overAchBadgeEl.textContent = achStr;
+      }
+
+      function renderShop() {
+        const mult = getScoreMultiplier();
+        shopCoinsEl.textContent = coins;
+        shopMultEl.textContent = `x${mult}`;
+        document.querySelectorAll('.shop-tab').forEach(tab => {
+          tab.classList.toggle('active', tab.dataset.tab === currentShopTab);
+        });
+
+        let list = SKINS;
+        let ownedArr = ownedSkins;
+        let equippedId = equippedSkinId;
+        let buildSVG = buildWeaponSVG;
+
+        if (currentShopTab === 'enemy') {
+          list = ENEMY_SKINS;
+          ownedArr = ownedEnemySkins;
+          equippedId = equippedEnemySkinId;
+          buildSVG = buildEnemySVG;
+        } else if (currentShopTab === 'obstacle') {
+          list = OBSTACLE_SKINS;
+          ownedArr = ownedObstacleSkins;
+          equippedId = equippedObstacleSkinId;
+          buildSVG = buildObstacleSVG;
+        }
+
+        skinsGridEl.innerHTML = '';
+        for (const skin of list) {
+          const isOwned = ownedArr.includes(skin.id);
+          const isEquipped = equippedId === skin.id;
+
+          const card = document.createElement('div');
+          card.className = 'skin-card' + (isEquipped ? ' equipped' : '');
+
+          const preview = document.createElement('div');
+          preview.className = 'skin-preview';
+          preview.innerHTML = buildSVG(skin);
+
+          const name = document.createElement('div');
+          name.className = 'skin-name';
+          name.textContent = skin.name;
+          if (skin.subtitle) {
+            const sub = document.createElement('span');
+            sub.className = 'skin-subtitle';
+            sub.textContent = skin.subtitle;
+            name.appendChild(sub);
+          }
+
+          const price = document.createElement('div');
+          price.className = 'skin-price';
+          price.textContent = skin.price === 0 ? 'БЕСПЛАТНО' : `${skin.price} МОНЕТ`;
+
+          const btn = document.createElement('button');
+          btn.className = 'skin-btn';
+          if (isEquipped) {
+            btn.textContent = 'ВЫБРАНО';
+            btn.classList.add('equipped');
+          } else if (isOwned) {
+            btn.textContent = 'ВЫБРАТЬ';
+            btn.classList.add('equip');
+          } else {
+            btn.textContent = 'КУПИТЬ';
+          }
+
+          btn.addEventListener('click', () => {
+            initAudio();
+            if (isEquipped) return;
+            if (isOwned) {
+              if (currentShopTab === 'weapon') {
+                equippedSkinId = skin.id;
+                applyEquippedSkin();
+              } else if (currentShopTab === 'enemy') {
+                equippedEnemySkinId = skin.id;
+              } else {
+                equippedObstacleSkinId = skin.id;
+              }
+              saveProgress();
+              playPickupSound();
+              renderShop();
+            } else if (coins >= skin.price) {
+              coins -= skin.price;
+              ownedArr.push(skin.id);
+              if (currentShopTab === 'weapon') {
+                equippedSkinId = skin.id;
+                applyEquippedSkin();
+              } else if (currentShopTab === 'enemy') {
+                equippedEnemySkinId = skin.id;
+              } else {
+                equippedObstacleSkinId = skin.id;
+              }
+              saveProgress();
+              playBuySound();
+              updateHUD();
+              checkAchievements();
+              renderShop();
+            } else {
+              playErrorSound();
+              card.classList.remove('shake');
+              void card.offsetWidth;
+              card.classList.add('shake');
+            }
+          });
+
+          card.append(preview, name, price, btn);
+          skinsGridEl.appendChild(card);
+        }
+      }
+
+      document.querySelectorAll('.shop-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          initAudio();
+          currentShopTab = tab.dataset.tab;
+          renderShop();
+        });
+      });
+
+      applyEquippedSkin();
+      syncSoundButtons();
+      updateHUD();
+
+      function flashDamage() {
+        damageFlashEl.style.opacity = '1';
+        setTimeout(() => { damageFlashEl.style.opacity = '0'; }, 140);
+      }
+
+      // Спавн светящегося золотисто-голубого 3D-портала в Рай
+      function spawnPortal() {
+        const laneIndex = Math.floor(Math.random() * 3);
+        const x = LANES[laneIndex];
+        const z = -68;
+        const group = new THREE.Group();
+
+        const outerRing = new THREE.Mesh(
+          new THREE.TorusGeometry(1.55, 0.22, 12, 28),
+          new THREE.MeshStandardMaterial({
+            color: 0xfde047,
+            emissive: 0xca8a04,
+            metalness: 0.7,
+            roughness: 0.2
+          })
+        );
+        const innerRing = new THREE.Mesh(
+          new THREE.TorusGeometry(1.22, 0.14, 10, 24),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        const coreDisc = new THREE.Mesh(
+          new THREE.CircleGeometry(1.18, 24),
+          new THREE.MeshBasicMaterial({
+            color: 0xbae6fd,
+            transparent: true,
+            opacity: 0.78,
+            side: THREE.DoubleSide
+          })
+        );
+
+        group.add(outerRing, innerRing, coreDisc);
+        group.position.set(x, 1.8, z);
+        group.userData.isPortal = true;
+        group.userData.outerRing = outerRing;
+        group.userData.innerRing = innerRing;
+        scene.add(group);
+        entities.push({ type: 'portal', lane: laneIndex, mesh: group, alive: true });
+        portalSpawned = true;
+      }
+
+      // Создание 3D-препятствий, врагов и бонусов
+      function spawnEntity() {
+        const laneIndex = Math.floor(Math.random() * 3);
+        const x = LANES[laneIndex];
+        const z = -68;
+        const roll = Math.random();
+
+        let type = 'barrel';
+        let mesh;
+
+        if (roll < 0.34) {
+          // Бочка / барьер (или Припятский танк)
+          type = 'barrel';
+          const obsSkin = getEquippedObstacleSkin();
+          const group = new THREE.Group();
+          if (obsSkin.isPripyatTank) {
+            const hullMat = new THREE.MeshStandardMaterial({ color: 0x4b5320, emissive: 0x1c1917, roughness: 0.85, metalness: 0.4 });
+            const charMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 });
+            const trackMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9, metalness: 0.5 });
+
+            // Корпус танка
+            const hull = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.75, 2.2), hullMat);
+            hull.position.y = 0.55;
+            const charPatch = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 1.2), charMat);
+            charPatch.position.set(0.15, 0.92, -0.1);
+
+            // Две боковые гусеницы
+            const trackL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 2.45), trackMat);
+            trackL.position.set(-0.98, 0.32, 0);
+            const trackR = trackL.clone();
+            trackR.position.set(0.98, 0.32, 0);
+
+            // Скошенная и повёрнутая башня с обломком дула
+            const turretGroup = new THREE.Group();
+            const turret = new THREE.Mesh(
+              new THREE.BoxGeometry(1.15, 0.58, 1.25),
+              new THREE.MeshStandardMaterial({ color: 0x57534e, emissive: 0x29150b, roughness: 0.8, metalness: 0.45 })
+            );
+            const gunBarrel = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.1, 0.12, 1.15, 8),
+              charMat
+            );
+            gunBarrel.rotation.x = Math.PI / 2 + 0.14;
+            gunBarrel.position.set(0, -0.02, 0.95);
+            turretGroup.add(turret, gunBarrel);
+            turretGroup.position.set(0, 1.16, 0);
+            turretGroup.rotation.y = 0.42;
+            turretGroup.rotation.z = -0.2;
+
+            // Жёлто-чёрный знак радиации спереди
+            const radPlate = new THREE.Mesh(
+              new THREE.BoxGeometry(0.42, 0.38, 0.06),
+              new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+            );
+            radPlate.position.set(0.45, 0.56, 1.12);
+
+            group.add(hull, charPatch, trackL, trackR, turretGroup, radPlate);
+            group.position.set(x, 0, z);
+            group.userData.isPripyatTank = true;
+            mesh = group;
+          } else {
+            const body = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.65, 0.65, 1.5, 8),
+              new THREE.MeshStandardMaterial({
+                color: obsSkin.bodyColor,
+                emissive: obsSkin.emissive,
+                metalness: obsSkin.metalness,
+                roughness: obsSkin.roughness
+              })
+            );
+            const ring = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.68, 0.68, 0.16, 8),
+              new THREE.MeshBasicMaterial({ color: obsSkin.ringColor })
+            );
+            ring.position.y = 0.25;
+            group.add(body, ring);
+            group.position.set(x, 0.75, z);
+            mesh = group;
+          }
+        } else if (roll < 0.72) {
+          if (currentWorld === 'heaven') {
+            // Летающая ангельская хрюшка (искуплённое обжорство)
+            type = 'angel_pig';
+            const group = new THREE.Group();
+            const pinkMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, emissive: 0x831843, roughness: 0.45 });
+            const wingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+
+            const body = new THREE.Mesh(new THREE.SphereGeometry(0.72, 12, 10), pinkMat);
+            body.scale.set(1.05, 0.92, 1.15);
+            const snout = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.24, 0.24, 0.18, 10),
+              new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.4 })
+            );
+            snout.rotation.x = Math.PI / 2;
+            snout.position.set(0, -0.05, 0.82);
+
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), eyeMat);
+            eyeL.position.set(-0.24, 0.2, 0.68);
+            const eyeR = eyeL.clone();
+            eyeR.position.set(0.24, 0.2, 0.68);
+
+            // Машущие белые крылья
+            const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.55), wingMat);
+            wingL.position.set(-1.05, 0.15, 0);
+            const wingR = wingL.clone();
+            wingR.position.set(1.05, 0.15, 0);
+
+            // Светящийся золотой нимб над головой
+            const halo = new THREE.Mesh(
+              new THREE.TorusGeometry(0.42, 0.06, 8, 18),
+              new THREE.MeshBasicMaterial({ color: 0xfde047 })
+            );
+            halo.rotation.x = Math.PI / 2;
+            halo.position.set(0, 0.95, 0);
+
+            group.add(body, snout, eyeL, eyeR, wingL, wingR, halo);
+            group.userData.isAngelPig = true;
+            group.userData.wingL = wingL;
+            group.userData.wingR = wingR;
+            group.userData.swayPhase = Math.random() * Math.PI * 2;
+            group.position.set(x, 2.0, z);
+            mesh = group;
+          } else {
+          // Демон / Имп (или Адский Кукурузник / Пал Лаич)
+          type = 'enemy';
+          const enemySkin = getEquippedEnemySkin();
+          const group = new THREE.Group();
+          if (enemySkin.isPalLaich) {
+            // Тёмный силуэт костюма/торса и плеч
+            const darkSuitMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.95 });
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.45, 0.72), darkSuitMat);
+            torso.position.y = 0.72;
+            const shoulders = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.42, 0.76), darkSuitMat);
+            shoulders.position.y = 1.4;
+            const collar = new THREE.Mesh(
+              new THREE.BoxGeometry(0.55, 0.25, 0.78),
+              new THREE.MeshBasicMaterial({ color: 0x27272a })
+            );
+            collar.position.set(0, 1.5, 0.02);
+
+            // Голова-маска с процедурной чёрно-белой текстурой (смотрит прямо на +Z)
+            const faceMat = new THREE.MeshBasicMaterial({ map: palLaichFaceTex });
+            const sideMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 });
+            const head = new THREE.Mesh(
+              new THREE.BoxGeometry(1.12, 1.32, 0.92),
+              [sideMat, sideMat, sideMat, sideMat, faceMat, sideMat]
+            );
+            head.position.set(0, 2.25, 0.05);
+
+            // Тёмные уши-силуэты
+            const earL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.16), darkSuitMat);
+            earL.position.set(-0.6, 2.22, 0.0);
+            const earR = earL.clone();
+            earR.position.set(0.6, 2.22, 0.0);
+
+            group.userData.isPalLaich = true;
+            group.userData.swayPhase = Math.random() * Math.PI * 2;
+            group.add(torso, shoulders, collar, head, earL, earR);
+            group.position.set(x, 0, z);
+            mesh = group;
+          } else if (enemySkin.isBiplane) {
+            strutL.position.set(-1.05, 0.05, 0.1);
+            const strutR = strutL.clone();
+            strutR.position.set(1.05, 0.05, 0.1);
+
+            // Вращающийся пропеллер спереди (смотрит на +Z, прямо на камеру)
+            const propeller = new THREE.Group();
+            const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.55, 0.06), darkWoodMat);
+            const blade2 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.18, 0.06), darkWoodMat);
+            const spinner = new THREE.Mesh(
+              new THREE.ConeGeometry(0.18, 0.36, 8),
+              new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.3 })
+            );
+            spinner.rotation.x = Math.PI / 2;
+            spinner.position.z = 0.12;
+            propeller.add(blade1, blade2, spinner);
+            propeller.position.set(0, 0, 1.0);
+            group.userData.propeller = propeller;
+
+            // Дьявольская свинья обжорства в открытой кабине сверху (смотрит прямо на игрока)
+            const pigHead = new THREE.Mesh(
+              new THREE.BoxGeometry(0.68, 0.62, 0.62),
+              new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0x450a0a, roughness: 0.55 })
+            );
+            pigHead.position.set(0, 0.96, 0.18);
+            const snout = new THREE.Mesh(
+              new THREE.BoxGeometry(0.32, 0.2, 0.16),
+              new THREE.MeshBasicMaterial({ color: 0xdb2777 })
+            );
+            snout.position.set(0, 0.89, 0.52);
+            const pEyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+            const pEyeL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.08), pEyeMat);
+            pEyeL.position.set(-0.16, 1.06, 0.49);
+            const pEyeR = pEyeL.clone();
+            pEyeR.position.set(0.16, 1.06, 0.49);
+            const pHornMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
+            const pHornL = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.32, 5), pHornMat);
+            pHornL.position.set(-0.26, 1.36, 0.18);
+            pHornL.rotation.z = 0.35;
+            const pHornR = pHornL.clone();
+            pHornR.position.set(0.26, 1.36, 0.18);
+            pHornR.rotation.z = -0.35;
+
+            // Два выхлопных огненных факела позади (-Z)
+            const flameL = new THREE.Mesh(
+              new THREE.ConeGeometry(0.16, 1.0, 6),
+              new THREE.MeshBasicMaterial({ color: 0xff6a00 })
+            );
+            flameL.rotation.x = -Math.PI / 2;
+            flameL.position.set(-0.62, -0.05, -1.25);
+            const flameR = flameL.clone();
+            flameR.position.set(0.62, -0.05, -1.25);
+
+            // Отметки для динамического пикирования в цикле animate
+            group.userData.isBiplane = true;
+            group.userData.swayPhase = Math.random() * Math.PI * 2;
+            group.userData.spawnY = 2.6 + Math.random() * 0.5;
+            group.userData.flameL = flameL;
+            group.userData.flameR = flameR;
+
+            group.add(cap, topHalf, botHalf, topWing, botWing, strutL, strutR, propeller, pigHead, snout, pEyeL, pEyeR, pHornL, pHornR, flameL, flameR);
+            group.rotation.x = 0.22; // Нос опущен вниз — пикирует прямо на игрока
+            group.position.set(x, group.userData.spawnY, z);
+            group.scale.setScalar(0.85);
+            mesh = group;
+          } else {
+            const body = new THREE.Mesh(
+              new THREE.BoxGeometry(1.15, 1.6, 0.9),
+              new THREE.MeshStandardMaterial({
+                color: enemySkin.bodyColor,
+                emissive: enemySkin.emissive,
+                roughness: 0.6
+              })
+            );
+            body.position.y = 1.1;
+            const head = new THREE.Mesh(
+              new THREE.BoxGeometry(0.75, 0.7, 0.75),
+              new THREE.MeshStandardMaterial({
+                color: enemySkin.headColor,
+                emissive: enemySkin.emissive,
+                roughness: 0.6
+              })
+            );
+            head.position.y = 2.15;
+            const eyeMat = new THREE.MeshBasicMaterial({ color: enemySkin.eyeColor });
+            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.1), eyeMat);
+            eyeL.position.set(-0.18, 2.2, 0.38);
+            const eyeR = eyeL.clone();
+            eyeR.position.set(0.18, 2.2, 0.38);
+            const hornMat = new THREE.MeshBasicMaterial({ color: enemySkin.hornColor });
+            const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.45, 5), hornMat);
+            hornL.position.set(-0.32, 2.65, 0);
+            hornL.rotation.z = 0.3;
+            const hornR = hornL.clone();
+            hornR.position.set(0.32, 2.65, 0);
+            hornR.rotation.z = -0.3;
+            group.add(body, head, eyeL, eyeR, hornL, hornR);
+            group.position.set(x, 0, z);
+            mesh = group;
+          }
+          }
+        } else if (roll < 0.78) {
+          // Золотая монета Ада
+          type = 'coin';
+          const coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.14, 14);
+          const coinMat = new THREE.MeshStandardMaterial({
+            color: 0xffd700,
+            emissive: 0x8f5b00,
+            metalness: 0.75,
+            roughness: 0.25
+          });
+          mesh = new THREE.Mesh(coinGeo, coinMat);
+          mesh.rotation.z = Math.PI / 2;
+          mesh.position.set(x, 1.1, z);
+        } else if (roll < 0.9) {
+          // Аптечка
+          type = 'medkit';
+          const group = new THREE.Group();
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(0.85, 0.6, 0.6),
+            new THREE.MeshBasicMaterial({ color: 0xffffff })
+          );
+          const cross1 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.16, 0.42, 0.64),
+            new THREE.MeshBasicMaterial({ color: 0xd90429 })
+          );
+          const cross2 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.42, 0.16, 0.64),
+            new THREE.MeshBasicMaterial({ color: 0xd90429 })
+          );
+          group.add(box, cross1, cross2);
+          group.position.set(x, 1.0, z);
+          mesh = group;
+        } else {
+          // Патроны
+          type = 'ammo';
+          const group = new THREE.Group();
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(0.85, 0.55, 0.55),
+            new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.6 })
+          );
+          const stripe = new THREE.Mesh(
+            new THREE.BoxGeometry(0.88, 0.16, 0.58),
+            new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+          );
+          group.add(box, stripe);
+          group.position.set(x, 1.0, z);
+          mesh = group;
+        }
+
+        scene.add(mesh);
+        entities.push({ type, lane: laneIndex, mesh, alive: true });
+      }
+
+      // Взрыв частиц при попадании или уничтожении объекта
+      function spawnExplosion(pos, color = 0xff6a00) {
+        for (let i = 0; i < 12; i++) {
+          const pMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.18, 0.18, 0.18),
+            new THREE.MeshBasicMaterial({ color })
+          );
+          pMesh.position.copy(pos);
+          scene.add(pMesh);
+          particles.push({
+            mesh: pMesh,
+            vx: (Math.random() - 0.5) * 8,
+            vy: Math.random() * 7 + 2,
+            vz: (Math.random() - 0.5) * 8,
+            life: 0.45 + Math.random() * 0.25
+          });
+        }
+      }
+
+      // ==========================================
+      // 5. УПРАВЛЕНИЕ
+      // ==========================================
+      function moveLeft() {
+        if (gameState !== 'playing') return;
+        currentLane = Math.max(0, currentLane - 1);
+        targetX = LANES[currentLane];
+      }
+
+      function moveRight() {
+        if (gameState !== 'playing') return;
+        currentLane = Math.min(2, currentLane + 1);
+        targetX = LANES[currentLane];
+      }
+
+      function jump() {
+        if (gameState !== 'playing' || isJumping) return;
+        isJumping = true;
+        velY = 12.2;
+        slideTimer = 0;
+        playJumpSound();
+      }
+
+      function slideDown() {
+        if (gameState !== 'playing') return;
+        if (isJumping) {
+          velY = -16;
+        } else {
+          slideTimer = 0.45;
+        }
+      }
+
+      function fireWeapon() {
+        if (gameState !== 'playing' || fireCooldown > 0 || ammo <= 0) return;
+        ammo--;
+        fireCooldown = 0.24;
+        recoil = 1;
+        updateHUD();
+        playShotgunSound();
+
+        muzzleFlashEl.classList.add('active');
+        setTimeout(() => muzzleFlashEl.classList.remove('active'), 75);
+
+        // Проверка попадания по ближайшему врагу на текущей полосе
+        let hitTarget = null;
+        let closestZ = -999;
+        for (const ent of entities) {
+          if (ent.alive && ent.type === 'enemy' && ent.lane === currentLane && ent.mesh.position.z < 5 && ent.mesh.position.z > -48) {
+            if (ent.mesh.position.z > closestZ) {
+              closestZ = ent.mesh.position.z;
+              hitTarget = ent;
+            }
+          }
+        }
+
+        if (hitTarget) {
+          hitTarget.alive = false;
+          spawnExplosion(hitTarget.mesh.position, getEquippedEnemySkin().particleColor);
+          scene.remove(hitTarget.mesh);
+          score += 50 * getScoreMultiplier();
+          coins += 2;
+          totalKills += 1;
+          totalCoinsCollected += 2;
+          if (hitTarget.mesh.userData && hitTarget.mesh.userData.isPalLaich) {
+            palLaichKilled += 1;
+          }
+          saveProgress();
+          playHitEnemySound();
+          updateHUD();
+          checkAchievements();
+        }
+      }
+
+      // Кнопки на экране
+      document.getElementById('btn-left').addEventListener('pointerdown', (e) => { e.preventDefault(); initAudio(); moveLeft(); });
+      document.getElementById('btn-right').addEventListener('pointerdown', (e) => { e.preventDefault(); initAudio(); moveRight(); });
+      document.getElementById('btn-jump').addEventListener('pointerdown', (e) => { e.preventDefault(); initAudio(); jump(); });
+      document.getElementById('btn-fire').addEventListener('pointerdown', (e) => { e.preventDefault(); initAudio(); fireWeapon(); });
+
+      function toggleSound() {
+        initAudio();
+        soundEnabled = !soundEnabled;
+        syncSoundButtons();
+        if (hasCustomMusic) {
+          if (soundEnabled) bgMusic.play().catch(() => {});
+          else bgMusic.pause();
+        }
+      }
+
+      soundBtn.addEventListener('click', toggleSound);
+      menuSoundBtn.addEventListener('click', toggleSound);
+
+      function showMenu() {
+        gameState = 'start';
+        updateHUD();
+        pauseScreen.classList.add('hidden');
+        shopScreen.classList.add('hidden');
+        achievementsScreen.classList.add('hidden');
+        leaderboardScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        startScreen.classList.remove('hidden');
+      }
+
+      function showShop() {
+        gameState = 'shop';
+        renderShop();
+        startScreen.classList.add('hidden');
+        pauseScreen.classList.add('hidden');
+        achievementsScreen.classList.add('hidden');
+        leaderboardScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        shopScreen.classList.remove('hidden');
+      }
+
+      function showAchievements() {
+        gameState = 'achievements';
+        renderAchievements();
+        startScreen.classList.add('hidden');
+        pauseScreen.classList.add('hidden');
+        shopScreen.classList.add('hidden');
+        leaderboardScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        achievementsScreen.classList.remove('hidden');
+      }
+
+      function showLeaderboard() {
+        gameState = 'leaderboard';
+        startScreen.classList.add('hidden');
+        pauseScreen.classList.add('hidden');
+        shopScreen.classList.add('hidden');
+        achievementsScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        leaderboardScreen.classList.remove('hidden');
+        loadLeaderboard();
+      }
+
+      document.getElementById('pause-btn').addEventListener('click', () => {
+        if (gameState !== 'playing') return;
+        gameState = 'paused';
+        pauseScreen.classList.remove('hidden');
+      });
+
+      document.getElementById('resume-btn').addEventListener('click', () => {
+        pauseScreen.classList.add('hidden');
+        gameState = 'playing';
+      });
+
+      document.getElementById('shop-open-btn').addEventListener('click', () => { initAudio(); showShop(); });
+      document.getElementById('pause-shop-btn').addEventListener('click', () => { initAudio(); showShop(); });
+      document.getElementById('over-shop-btn').addEventListener('click', () => { initAudio(); showShop(); });
+      document.getElementById('ach-open-btn').addEventListener('click', () => { initAudio(); showAchievements(); });
+      document.getElementById('pause-ach-btn').addEventListener('click', () => { initAudio(); showAchievements(); });
+      document.getElementById('over-ach-btn').addEventListener('click', () => { initAudio(); showAchievements(); });
+      document.getElementById('lb-open-btn').addEventListener('click', () => { initAudio(); showLeaderboard(); });
+      document.getElementById('pause-lb-btn').addEventListener('click', () => { initAudio(); showLeaderboard(); });
+      document.getElementById('over-lb-btn').addEventListener('click', () => { initAudio(); showLeaderboard(); });
+      document.getElementById('shop-back-btn').addEventListener('click', () => { initAudio(); showMenu(); });
+      document.getElementById('ach-back-btn').addEventListener('click', () => { initAudio(); showMenu(); });
+      document.getElementById('lb-back-btn').addEventListener('click', () => { initAudio(); showMenu(); });
+      document.getElementById('pause-menu-btn').addEventListener('click', () => { initAudio(); showMenu(); });
+      document.getElementById('over-menu-btn').addEventListener('click', () => { initAudio(); showMenu(); });
+
+      document.getElementById('lb-refresh-btn').addEventListener('click', () => {
+        initAudio();
+        loadLeaderboard();
+      });
+
+      document.getElementById('lb-save-nick-btn').addEventListener('click', async () => {
+        initAudio();
+        playerNickname = sanitizeNick(lbNickInput.value);
+        lbNickInput.value = playerNickname;
+        saveProgress();
+        setLbStatus('СОХРАНЕНИЕ НИКА...');
+        const res = await submitScoreToFirebase(true);
+        if (res.ok) {
+          playPickupSound();
+          await loadLeaderboard();
+        } else {
+          playErrorSound();
+          setLbStatus('НИК СОХРАНЁН ЛОКАЛЬНО (СЕТЬ НЕДОСТУПНА)', true);
+        }
+      });
+
+      // Свайпы
+      let touchStartX = 0;
+      let touchStartY = 0;
+      window.addEventListener('touchstart', (e) => {
+        if (e.target.closest('button')) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      window.addEventListener('touchend', (e) => {
+        if (gameState !== 'playing' || e.target.closest('button')) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        const threshold = 32;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          if (dx > threshold) moveRight();
+          else if (dx < -threshold) moveLeft();
+        } else {
+          if (dy < -threshold) jump();
+          else if (dy > threshold) slideDown();
+        }
+      }, { passive: true });
+
+      // Клавиатура (для ПК)
+      window.addEventListener('keydown', (e) => {
+        if (gameState !== 'playing') return;
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveLeft();
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') moveRight();
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') jump();
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') slideDown();
+        if (e.code === 'Space') { e.preventDefault(); fireWeapon(); }
+      });
+
+      // Старт и рестарт
+      function startGame() {
+        initAudio();
+        entities.forEach(e => scene.remove(e.mesh));
+        entities.length = 0;
+        particles.forEach(p => scene.remove(p.mesh));
+        particles.length = 0;
+
+        score = 0;
+        hp = 100;
+        ammo = 12;
+        speed = 18;
+        currentLane = 1;
+        targetX = 0;
+        playerY = 2.0;
+        velY = 0;
+        isJumping = false;
+        slideTimer = 0;
+        spawnTimer = 0.6;
+        currentWorld = 'hell';
+        worldTimer = 0;
+        heavenTimer = 0;
+        portalSpawned = false;
+        heavenBadgeEl.classList.add('hidden');
+        camera.position.set(0, 2.0, 6);
+
+        updateHUD();
+        startScreen.classList.add('hidden');
+        pauseScreen.classList.add('hidden');
+        shopScreen.classList.add('hidden');
+        achievementsScreen.classList.add('hidden');
+        leaderboardScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        overRankBadgeEl.classList.add('hidden');
+        gameState = 'playing';
+        syncBgMusicPlayback();
+      }
+
+      function endGame() {
+        gameState = 'gameover';
+        const isNewBest = score > bestScore;
+        if (isNewBest) {
+          bestScore = Math.floor(score);
+        }
+        saveProgress();
+        checkAchievements();
+        finalScoreEl.textContent = Math.floor(score);
+        bestEndEl.textContent = bestScore;
+        coinsEndEl.textContent = coins;
+        overRankBadgeEl.classList.add('hidden');
+        gameOverScreen.classList.remove('hidden');
+
+        // Автоматическая отправка рекорда в онлайн-рейтинг
+        submitScoreToFirebase(false).then((res) => {
+          if (res.ok && res.rank) {
+            if (res.rank <= 20) {
+              overRankBadgeEl.textContent = `ВЫ В ТОП-20! МЕСТО #${res.rank}`;
+            } else {
+              overRankBadgeEl.textContent = `ВАШЕ МЕСТО В РЕЙТИНГЕ: #${res.rank}`;
+            }
+            overRankBadgeEl.classList.remove('hidden');
+          }
+        });
+      }
+
+      document.getElementById('play-btn').addEventListener('click', startGame);
+      document.getElementById('restart-btn').addEventListener('click', startGame);
+
+      // Адаптация под размер экрана
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // ==========================================
+      // 6. ГЛАВНЫЙ ИГРОВОЙ ЦИКЛ
+      // ==========================================
+      let lastTime = performance.now();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        // Мерцание адского света
+        flickerLight.intensity = 1.3 + Math.sin(now * 0.015) * 0.35 + Math.random() * 0.2;
+
+        if (gameState === 'playing') {
+          // Ускорение и очки за дистанцию
+          speed = Math.min(34, speed + dt * 0.35);
+          score += dt * (speed * 0.65) * getScoreMultiplier();
+
+          // Таймер перехода Ад <-> Рай
+          if (currentWorld === 'hell') {
+            worldTimer += dt;
+            if (!portalSpawned && worldTimer >= PORTAL_INTERVAL) {
+              spawnPortal();
+            }
+          } else {
+            heavenTimer -= dt;
+            heavenTimerValEl.textContent = Math.max(0, Math.ceil(heavenTimer));
+            if (heavenTimer <= 0) {
+              exitHeaven();
+            }
+          }
+
+          // Плавная перекраска окружения под текущий мир (Ад vs Рай)
+          const targetBg = new THREE.Color(currentWorld === 'heaven' ? 0x7dd3fc : 0x160504);
+          const targetFog = new THREE.Color(currentWorld === 'heaven' ? 0xbae6fd : 0x1a0604);
+          const targetFloor = new THREE.Color(currentWorld === 'heaven' ? 0xfef9c3 : 0xffffff);
+          const targetWall = new THREE.Color(currentWorld === 'heaven' ? 0xe0f2fe : 0xffffff);
+          const targetCeil = new THREE.Color(currentWorld === 'heaven' ? 0xf0f9ff : 0x1e0b09);
+          const targetLight = new THREE.Color(currentWorld === 'heaven' ? 0xfde047 : 0xff4500);
+          const lerpAmt = Math.min(1, dt * 1.8);
+          scene.background.lerp(targetBg, lerpAmt);
+          scene.fog.color.lerp(targetFog, lerpAmt);
+          floorMat.color.lerp(targetFloor, lerpAmt);
+          wallMat.color.lerp(targetWall, lerpAmt);
+          ceilMat.color.lerp(targetCeil, lerpAmt);
+          flickerLight.color.lerp(targetLight, lerpAmt);
+
+          // Скролл текстур
+          floorTex.offset.y += dt * speed * 0.16;
+          wallTex.offset.x -= dt * speed * 0.14;
+          lavaTex.offset.y += dt * speed * 0.09;
+
+          // Плавная смена полосы
+          camera.position.x += (targetX - camera.position.x) * Math.min(1, dt * 13);
+
+          // Прыжок / подкат
+          if (isJumping) {
+            velY -= 32 * dt;
+            playerY += velY * dt;
+            if (playerY <= 2.0) {
+              playerY = 2.0;
+              velY = 0;
+              isJumping = false;
+            }
+          } else if (slideTimer > 0) {
+            slideTimer -= dt;
+            playerY = 1.25;
+          } else {
+            playerY = 2.0;
+          }
+
+          // Покачивание камеры и оружия при беге
+          bobTime += dt * speed * 0.55;
+          const bobY = isJumping ? 0 : Math.sin(bobTime) * 0.08;
+          camera.position.y = playerY + bobY;
+
+          fireCooldown = Math.max(0, fireCooldown - dt);
+          recoil = Math.max(0, recoil - dt * 6);
+          const weaponBobX = Math.cos(bobTime * 0.5) * 6;
+          const weaponBobY = Math.abs(Math.sin(bobTime)) * 8 + recoil * 34;
+          weaponEl.style.transform = `translate(calc(-50% + ${weaponBobX}px), ${weaponBobY}px)`;
+
+          // Спавн объектов
+          spawnTimer -= dt;
+          if (spawnTimer <= 0) {
+            spawnEntity();
+            spawnTimer = Math.max(0.5, 1.35 - (speed - 18) * 0.045);
+          }
+
+          // Движение и коллизии объектов
+          for (let i = entities.length - 1; i >= 0; i--) {
+            const ent = entities[i];
+            if (!ent.alive) {
+              entities.splice(i, 1);
+              continue;
+            }
+
+            ent.mesh.position.z += speed * dt;
+            if (ent.type === 'medkit' || ent.type === 'ammo' || ent.type === 'coin') {
+              ent.mesh.rotation.y += dt * 3.2;
+            }
+            if (ent.mesh.userData && ent.mesh.userData.isPortal) {
+              if (ent.mesh.userData.outerRing) ent.mesh.userData.outerRing.rotation.z += dt * 2.2;
+              if (ent.mesh.userData.innerRing) ent.mesh.userData.innerRing.rotation.z -= dt * 3.5;
+              ent.mesh.position.y = 1.8 + Math.sin(now * 0.004) * 0.2;
+            }
+            if (ent.mesh.userData && ent.mesh.userData.isAngelPig) {
+              const flap = Math.sin(now * 0.018 + ent.mesh.userData.swayPhase) * 0.55;
+              if (ent.mesh.userData.wingL) ent.mesh.userData.wingL.rotation.z = flap;
+              if (ent.mesh.userData.wingR) ent.mesh.userData.wingR.rotation.z = -flap;
+              ent.mesh.position.y = 2.0 + Math.sin(now * 0.005 + ent.mesh.userData.swayPhase) * 0.28;
+            }
+            if (ent.mesh.userData && ent.mesh.userData.isBiplane) {
+              // Чуть выше скорость пикирования на игрока
+              ent.mesh.position.z += speed * 0.22 * dt;
+              const progress = Math.max(0, Math.min(1, (ent.mesh.position.z + 68) / 72));
+              // Плавное снижение с высоты на уровень дробовика / глаз
+              const targetY = ent.mesh.userData.spawnY * (1 - progress) + 1.15 * progress;
+              ent.mesh.position.y = targetY + Math.sin(now * 0.008 + ent.mesh.userData.swayPhase) * 0.12;
+              // Лёгкий крен крыльев при полёте
+              ent.mesh.rotation.z = Math.sin(now * 0.006 + ent.mesh.userData.swayPhase) * 0.2;
+              // Нос наклонён вниз в сторону игрока
+              ent.mesh.rotation.x = 0.24 - progress * 0.08;
+              // Эффект стремительного приближения
+              const s = 0.82 + progress * 0.32;
+              ent.mesh.scale.setScalar(s);
+              // Очень быстрое вращение винта
+              if (ent.mesh.userData.propeller) {
+                ent.mesh.userData.propeller.rotation.z += dt * 38;
+              }
+              // Пульсация выхлопного пламени
+              const flicker = 0.85 + Math.random() * 0.55;
+              if (ent.mesh.userData.flameL) ent.mesh.userData.flameL.scale.set(1, flicker, 1);
+              if (ent.mesh.userData.flameR) ent.mesh.userData.flameR.scale.set(1, flicker, 1);
+            } else if (ent.mesh.userData && ent.mesh.userData.isPalLaich) {
+              // Жуткое медленное покачивание головы/корпуса при приближении
+              ent.mesh.rotation.z = Math.sin(now * 0.004 + ent.mesh.userData.swayPhase) * 0.08;
+              ent.mesh.position.y = Math.sin(now * 0.005 + ent.mesh.userData.swayPhase) * 0.08;
+            } else if (ent.mesh.userData && ent.mesh.userData.propeller) {
+              ent.mesh.userData.propeller.rotation.z += dt * 22;
+            }
+
+            // Проверка столкновения с игроком
+            if (ent.mesh.position.z > 4.4 && ent.mesh.position.z < 6.5 && ent.lane === currentLane) {
+              if (ent.type === 'barrel') {
+                if (playerY < 2.95) {
+                  hp -= 25;
+                  flashDamage();
+                  playDamageSound();
+                  spawnExplosion(ent.mesh.position, getEquippedObstacleSkin().ringColor || 0xff6a00);
+                  ent.alive = false;
+                  scene.remove(ent.mesh);
+                }
+              } else if (ent.type === 'enemy') {
+                hp -= 30;
+                flashDamage();
+                playDamageSound();
+                spawnExplosion(ent.mesh.position, getEquippedEnemySkin().particleColor);
+                ent.alive = false;
+                scene.remove(ent.mesh);
+              } else if (ent.type === 'portal') {
+                ent.alive = false;
+                scene.remove(ent.mesh);
+                enterHeaven();
+              } else if (ent.type === 'angel_pig') {
+                coins += 3;
+                totalCoinsCollected += 3;
+                score += 60 * getScoreMultiplier();
+                saveProgress();
+                playPigBlessSound();
+                spawnExplosion(ent.mesh.position, 0xfde047);
+                checkAchievements();
+                ent.alive = false;
+                scene.remove(ent.mesh);
+              } else if (ent.type === 'coin') {
+                coins += 1;
+                totalCoinsCollected += 1;
+                score += 10 * getScoreMultiplier();
+                saveProgress();
+                playCoinSound();
+                checkAchievements();
+                ent.alive = false;
+                scene.remove(ent.mesh);
+              } else if (ent.type === 'medkit') {
+                hp = Math.min(100, hp + 25);
+                score += 20 * getScoreMultiplier();
+                playPickupSound();
+                ent.alive = false;
+                scene.remove(ent.mesh);
+              } else if (ent.type === 'ammo') {
+                ammo += 8;
+                score += 15 * getScoreMultiplier();
+                playPickupSound();
+                ent.alive = false;
+                scene.remove(ent.mesh);
+              }
+
+              if (hp <= 0) {
+                updateHUD();
+                endGame();
+              }
+            }
+
+            if (ent.mesh.position.z > 12) {
+              scene.remove(ent.mesh);
+              entities.splice(i, 1);
+            }
+          }
+
+          // Обновление частиц
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.life -= dt;
+            p.vy -= 18 * dt;
+            p.mesh.position.x += p.vx * dt;
+            p.mesh.position.y += p.vy * dt;
+            p.mesh.position.z += p.vz * dt;
+            if (p.life <= 0) {
+              scene.remove(p.mesh);
+              particles.splice(i, 1);
+            }
+          }
+
+          updateHUD();
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        initFirebase();
+        checkAchievements();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
